@@ -142,9 +142,9 @@ function drawLevel(g, ctx) {
   // The vault door, when the level has one.
   if (lvl.vaultDoor) drawVaultDoor(ctx, lvl.vaultDoor);
 
-  // The gem.
+  // The gem, large so the sapphire reads as the goal even in a wide shot.
   const gem = lvl.gem;
-  if (!gem.taken) drawGem(ctx, gem.x, gem.y, 14, g.time);
+  if (!gem.taken) drawGem(ctx, gem.x, gem.y, 20, g.time);
 
   // The exit.
   drawExit(ctx, lvl.exit);
@@ -397,27 +397,59 @@ function drawGem(ctx, x, y, r, t) {
   ctx.lineTo(x - r * 0.3, y - r * 0.1);
   ctx.closePath();
   ctx.fill();
-  const tw = 0.7 + 0.3 * Math.sin(t * 3);
+  // A rotating four-point sparkle flare, sized to the gem so the sapphire
+  // glints from across the room instead of sitting still.
+  const tw = 0.55 + 0.45 * Math.sin(t * 3.2);
+  const fl = r * 2.5 * (0.72 + 0.28 * tw);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(t * 0.45);
   ctx.strokeStyle = `rgba(255,255,255,${tw})`;
-  ctx.lineWidth = 1.2;
-  ctx.strokeRect(x - r, y - r, r * 2, r * 2);
+  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.22);
+    ctx.lineTo(fl, 0);
+    ctx.stroke();
+  }
+  ctx.fillStyle = `rgba(255,255,255,${tw})`;
+  ctx.beginPath();
+  ctx.arc(fl, 0, 1.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawExit(ctx, ex) {
-  ctx.fillStyle = PALETTE.exitDark;
-  ctx.fillRect(ex.x, ex.y, ex.w, ex.h);
+  // A glowing green EXIT sign: a bright slab with a dark frame, a warm inner
+  // glow that bleeds past the edges, and a large pulsing lamp dot. The word
+  // EXIT stays big and white on top so it reads from across the room.
+  const cx = ex.x + ex.w / 2, cy = ex.y + ex.h / 2;
+  const pulse = 0.7 + 0.3 * Math.sin(ex.x * 0.05);
+  // Soft outer glow.
+  const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, ex.w);
+  glow.addColorStop(0, `rgba(90,255,150,${0.42 * pulse})`);
+  glow.addColorStop(1, 'rgba(90,255,150,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(ex.x - ex.w * 0.8, ex.y - ex.w * 0.8, ex.w * 2.6, ex.h * 2.6);
+  // Dark frame and bright face.
+  ctx.fillStyle = '#04140b';
+  ctx.fillRect(ex.x - 4, ex.y - 4, ex.w + 8, ex.h + 8);
   ctx.fillStyle = PALETTE.exit;
-  ctx.fillRect(ex.x + 5, ex.y + 5, ex.w - 10, ex.h - 10);
-  ctx.strokeStyle = PALETTE.exitLite;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(ex.x, ex.y, ex.w, ex.h);
-  ctx.fillStyle = '#06220f';
-  ctx.font = '700 15px system-ui, sans-serif';
+  ctx.fillRect(ex.x, ex.y, ex.w, ex.h);
+  ctx.fillStyle = PALETTE.exitLite;
+  ctx.fillRect(ex.x, ex.y, ex.w, 7);
+  // A glowing lamp dot top-centre.
+  ctx.fillStyle = `rgba(210,255,225,${pulse})`;
+  ctx.beginPath();
+  ctx.arc(cx, ex.y + 10, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#03210f';
+  ctx.font = '900 24px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('EXIT', ex.x + ex.w / 2, ex.y + ex.h / 2 - 7);
-  ctx.font = '600 11px system-ui, sans-serif';
-  ctx.fillText('GREEN', ex.x + ex.w / 2, ex.y + ex.h / 2 + 9);
+  ctx.fillText('EXIT', cx, cy + 4);
 }
 
 function drawCoin(ctx, x, y, r, t) {
@@ -731,51 +763,53 @@ function drawNoiseRings(g, ctx) {
 // ---- HUD ----
 
 function drawHUD(g, ctx) {
-  const pad = 14;
+  const pad = 20;
   ctx.textBaseline = 'middle';
-  // Top-left: objective.
-  ctx.textAlign = 'left';
-  ctx.font = '700 19px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = PALETTE.text;
-  const objective = g.gemTaken ? 'Reach the green EXIT unseen' : 'Steal the Star Sapphire';
-  ctx.fillText(objective, pad, 22);
-  ctx.font = '500 14px system-ui, sans-serif';
-  ctx.fillStyle = PALETTE.textDim;
-  ctx.fillText(`${g.level.name} — ${g.status}`, pad, 44);
 
-  // Top-right: level name, coins, timer.
-  ctx.textAlign = 'right';
-  ctx.font = '700 16px system-ui, sans-serif';
+  // Top-left: the objective, big and readable at a glance.
+  ctx.textAlign = 'left';
+  ctx.font = '900 30px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = PALETTE.text;
-  ctx.fillText(`${g.level.name}`, CANVAS_W - pad, 20);
+  ctx.fillText(g.gemTaken ? 'REACH THE EXIT UNSEEN' : 'STEAL THE STAR SAPPHIRE', pad, 30);
+  ctx.font = '600 18px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.textDim;
+  ctx.fillText(`${g.level.name} — ${g.status}`, pad, 58);
+
+  // Top-right: level name, coins and timer, each on its own larger line.
+  ctx.textAlign = 'right';
+  ctx.font = '900 24px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.text;
+  ctx.fillText(`${g.level.name.toUpperCase()}`, CANVAS_W - pad, 26);
+  ctx.font = '700 22px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.coin;
-  ctx.fillText(`Coins ${g.coinsLeft}`, CANVAS_W - pad, 40);
+  ctx.fillText(`Coins ${g.coinsLeft}`, CANVAS_W - pad, 54);
+  ctx.font = '700 24px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.textDim;
   const secs = Math.floor(g.elapsed);
-  ctx.fillText(`${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`, CANVAS_W - pad, 60);
+  ctx.fillText(`${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`, CANVAS_W - pad, 84);
 
   // Detection meter, bottom-centre.
-  const mw = 260, mh = 14;
-  const mx = CANVAS_W / 2 - mw / 2, my = CANVAS_H - 46;
-  ctx.fillStyle = 'rgba(0,0,0,0.45)';
-  roundRect(ctx, mx - 8, my - 8, mw + 16, mh + 16, 8);
+  const mw = 320, mh = 18;
+  const mx = CANVAS_W / 2 - mw / 2, my = CANVAS_H - 56;
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  roundRect(ctx, mx - 10, my - 10, mw + 20, mh + 20, 9);
   ctx.fill();
   ctx.fillStyle = PALETTE.meterTrack;
-  roundRect(ctx, mx, my, mw, mh, 7);
+  roundRect(ctx, mx, my, mw, mh, 9);
   ctx.fill();
   const fill = g.detection / DETECT.catchAt;
   const col = g.alarm ? PALETTE.danger : (fill > 0.6 ? '#ffb45e' : PALETTE.meter);
   ctx.fillStyle = col;
-  if (fill > 0.01) { roundRect(ctx, mx, my, mw * fill, mh, 7); ctx.fill(); }
+  if (fill > 0.01) { roundRect(ctx, mx, my, mw * fill, mh, 9); ctx.fill(); }
   ctx.textAlign = 'center';
-  ctx.font = '700 12px system-ui, sans-serif';
+  ctx.font = '700 14px system-ui, sans-serif';
   ctx.fillStyle = '#0a1a20';
   ctx.fillText(g.alarm ? 'ALARM — BREAK LINE OF SIGHT' : 'DETECTION', CANVAS_W / 2, my + mh / 2 + 0.5);
 
-  // Bottom hint bar.
-  ctx.font = '600 13px system-ui, sans-serif';
+  // Bottom hint bar, larger.
+  ctx.font = '600 15px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.textDim;
-  ctx.fillText('WASD move · Shift sprint · C crouch · Space coin · E interact · P pause · M mute', CANVAS_W / 2, CANVAS_H - 16);
+  ctx.fillText('WASD move · Shift sprint · C crouch · Space coin · E interact · P pause · M mute', CANVAS_W / 2, CANVAS_H - 18);
 
   // Alarm edge pulse.
   if (g.alarm) {
@@ -859,25 +893,25 @@ function drawTitle(g, ctx) {
 
   // A bright showcase drawn after the dim so the cover reads instantly:
   // the sapphire in its glow, the burglar beside it, a guard cone behind.
-  drawGem(ctx, 1000, 560, 22, 3);
-  drawBurglarFigure(ctx, 885, 560, -1, false, true, 3);
+  drawGem(ctx, 1010, 470, 30, 3);
+  drawBurglarFigure(ctx, 872, 470, -1, false, true, 3);
 
   // Level buttons, bottom row so the scene stays visible between text and buttons.
   const names = ['Gallery', 'Rotunda', 'Vault'];
-  const bw = 190, bh = 54, gap = 26;
+  const bw = 210, bh = 60, gap = 30;
   const total = names.length * bw + (names.length - 1) * gap;
-  const y = 600;
+  const y = 604;
   for (let i = 0; i < names.length; i++) {
     const bx = CANVAS_W / 2 - total / 2 + i * (bw + gap), by = y;
-    ctx.fillStyle = 'rgba(10,30,38,0.88)';
-    roundRect(ctx, bx, by, bw, bh, 10);
+    ctx.fillStyle = 'rgba(10,30,38,0.92)';
+    roundRect(ctx, bx, by, bw, bh, 12);
     ctx.fill();
     ctx.strokeStyle = PALETTE.gold;
-    ctx.lineWidth = 2;
-    roundRect(ctx, bx, by, bw, bh, 10);
+    ctx.lineWidth = 2.5;
+    roundRect(ctx, bx, by, bw, bh, 12);
     ctx.stroke();
     ctx.fillStyle = PALETTE.text;
-    ctx.font = '700 20px system-ui, sans-serif';
+    ctx.font = '900 24px "Segoe UI", system-ui, sans-serif';
     ctx.fillText(names[i], bx + bw / 2, by + bh / 2);
   }
 
@@ -944,7 +978,7 @@ function drawLevelScene(ctx, lvl) {
     ctx.beginPath(); ctx.arc(c.x, c.y, 3.5, 0, Math.PI * 2); ctx.fill();
   }
   // The gem in its glow, centre stage.
-  drawGem(ctx, lvl.gem.x, lvl.gem.y, 14, 3);
+  drawGem(ctx, lvl.gem.x, lvl.gem.y, 24, 3);
   // A burglar figure posed mid-hall, scarf trailing.
   drawBurglarFigure(ctx, 430, 420, 1, false, false, 3);
   // A few guards with cones for the backdrop.
