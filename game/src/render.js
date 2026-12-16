@@ -524,10 +524,19 @@ function dim(ctx, a = 0.72) {
 }
 
 function drawTitle(g, ctx) {
-  // A fixed dramatic museum scene behind the title text.
+  // A fixed dramatic museum scene behind the title text. The level is drawn
+  // full-frame, edge to edge; a soft vertical gradient keeps the title and the
+  // level buttons readable without flattening the lower half into blank dark
+  // floor the way a uniform dim did.
   const demo = demoScene(g);
   drawLevelScene(ctx, demo);
-  dim(ctx, 0.42);
+  const gd = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
+  gd.addColorStop(0, 'rgba(4,13,18,0.80)');
+  gd.addColorStop(0.24, 'rgba(4,13,18,0.30)');
+  gd.addColorStop(0.70, 'rgba(4,13,18,0.06)');
+  gd.addColorStop(1, 'rgba(4,13,18,0.64)');
+  ctx.fillStyle = gd;
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -607,11 +616,16 @@ function drawLevelScene(ctx, lvl) {
   for (const z of lvl.shadows) { ctx.fillStyle = PALETTE.shadow; ctx.fillRect(z.x, z.y, z.w, z.h); }
   for (const z of lvl.moon) { ctx.fillStyle = PALETTE.moon; ctx.fillRect(z.x, z.y, z.w, z.h); }
   for (const b of lvl.blockers) {
-    if (b.kind === 'case') drawCase(ctx, b);
+    if (b.kind === 'wall') drawWall(ctx, b);
+    else if (b.kind === 'case') drawCase(ctx, b);
     else if (b.kind === 'statue') drawStatue(ctx, b);
     else if (b.kind === 'pillar') drawPillar(ctx, b);
     else if (b.kind === 'plant') drawPlant(ctx, b);
   }
+  // The exit and a scatter of coins, so the backdrop reads as a complete
+  // museum from edge to edge instead of a top-heavy, sparse lower half.
+  if (lvl.exit) drawExit(ctx, lvl.exit);
+  for (const c of lvl.coins) drawCoin(ctx, c.x, c.y, 5, 3);
   // Cameras with their blue sweep cones.
   for (const c of lvl.cameras) {
     const half = (CAMERA.fovDeg * Math.PI) / 360;
