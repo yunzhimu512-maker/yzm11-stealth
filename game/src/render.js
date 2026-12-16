@@ -2,7 +2,7 @@
 // the moonlit floor, gold cases, guards with their vision cones, the burglar,
 // the HUD and the title/victory/caught screens. No images, no fonts loaded.
 
-import { PALETTE, PLAYER, DETECT, CAMERA, CANVAS_W, CANVAS_H } from './config.js';
+import { PALETTE, PLAYER, DETECT, GUARD, CAMERA, CANVAS_W, CANVAS_H } from './config.js';
 import { floorLighting, buildLevel } from './world.js';
 import { STATE } from './game.js';
 
@@ -265,29 +265,93 @@ function drawCoin(ctx, x, y, r, t) {
 
 function drawPlayer(g, ctx) {
   const p = g.player;
-  if (p.crouching) {
-    ctx.fillStyle = PALETTE.burglarShade;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y + 2, PLAYER.radius, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    ctx.fillStyle = PALETTE.burglar;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, PLAYER.radius, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Cream scarf trailing opposite the facing.
+  drawBurglarFigure(ctx, p.x, p.y, p.dir, p.crouching, g.gemTaken, g.time);
+}
+
+// A full burglar figure: dark hooded clothes, a cream scarf trailing opposite
+// the facing, arms and a pale face sliver, and a glinting gem above the head
+// while the sapphire is carried. Roughly 32-36px tall so it reads in a shot.
+function drawBurglarFigure(ctx, x, y, dir, crouching, carrying, t = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (crouching) ctx.scale(1, 0.74);
+  const s = dir >= 0 ? 1 : -1;
+  const r = PLAYER.radius;
+  // Drop shadow so the figure sits on the floor.
+  ctx.fillStyle = 'rgba(0,0,0,0.34)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, r * 0.98, r * 0.7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Trailing scarf (cream) flutters opposite the facing, behind the body.
   ctx.strokeStyle = PALETTE.scarf;
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 5;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(p.x, p.y - 3);
-  ctx.lineTo(p.x - p.dir * 12, p.y - 1);
+  ctx.moveTo(0, -2);
+  ctx.quadraticCurveTo(-s * 15, -5, -s * 22, -9);
   ctx.stroke();
+  // Torso: dark hooded clothes, with a light rim so it reads against dark floor.
+  ctx.fillStyle = PALETTE.burglar;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 0.95, r * 0.72, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.burglarLite;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Shoulders and arms.
+  ctx.fillStyle = PALETTE.burglarLite;
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.28, r * 0.46, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = PALETTE.burglarShade;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+  ctx.arc(s * r * 0.72, r * 0.08, r * 0.34, 0, Math.PI * 2);
+  ctx.arc(-s * r * 0.72, r * 0.08, r * 0.34, 0, Math.PI * 2);
   ctx.fill();
+  // Hooded head with a pale face sliver toward the facing.
+  ctx.fillStyle = PALETTE.burglarShade;
+  ctx.beginPath();
+  ctx.arc(s * 1.5, -r * 0.42, r * 0.46, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e8d7b8';
+  ctx.beginPath();
+  ctx.arc(s * 3, -r * 0.46, r * 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  // Cream scarf band across the neck.
+  ctx.strokeStyle = PALETTE.scarf;
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.14, r * 0.52, -0.5, Math.PI + 0.5);
+  ctx.stroke();
+  // A glinting gem above the head while the sapphire is carried.
+  if (carrying) drawCarriedGemSparkle(ctx, 0, -r * 1.5, t);
+  ctx.restore();
+}
+
+function drawCarriedGemSparkle(ctx, x, y, t) {
+  const tw = 0.55 + 0.45 * Math.sin(t * 6);
+  const s = 7;
+  ctx.fillStyle = PALETTE.gem;
+  ctx.beginPath();
+  ctx.moveTo(x, y - s);
+  ctx.lineTo(x + s * 0.55, y);
+  ctx.lineTo(x, y + s);
+  ctx.lineTo(x - s * 0.55, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = PALETTE.gemLite;
+  ctx.beginPath();
+  ctx.moveTo(x, y - s * 0.55);
+  ctx.lineTo(x + s * 0.28, y);
+  ctx.lineTo(x - s * 0.28, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = `rgba(255,255,255,${tw})`;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(x - s * 1.6, y); ctx.lineTo(x + s * 1.6, y);
+  ctx.moveTo(x, y - s * 1.6); ctx.lineTo(x, y + s * 1.6);
+  ctx.stroke();
 }
 
 function drawGuards(g, ctx) {
@@ -295,44 +359,70 @@ function drawGuards(g, ctx) {
     drawVisionCone(g, ctx, grd);
   }
   for (const grd of g.guards) {
-    const hot = grd.detect > 1;
-    ctx.fillStyle = hot ? PALETTE.guardLite : PALETTE.guard;
-    ctx.beginPath();
-    ctx.arc(grd.x, grd.y, GUARD_RADIUS, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.guardDark;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = PALETTE.guardCap;
-    ctx.beginPath();
-    ctx.arc(grd.x, grd.y, GUARD_RADIUS * 0.5, 0, Math.PI * 2);
-    ctx.fill();
-    // Direction notch.
-    const fx = grd.x + Math.cos(grd.facing) * GUARD_RADIUS;
-    const fy = grd.y + Math.sin(grd.facing) * GUARD_RADIUS;
-    ctx.fillStyle = PALETTE.guardLite;
-    ctx.beginPath();
-    ctx.arc(fx, fy, 3, 0, Math.PI * 2);
-    ctx.fill();
-    // Detection meter above the head when partially spotted.
-    if (grd.detect > 2) {
-      const w = 34, h = 4;
-      ctx.fillStyle = PALETTE.meterTrack;
-      ctx.fillRect(grd.x - w / 2, grd.y - GUARD_RADIUS - 10, w, h);
-      ctx.fillStyle = grd.detect >= DETECT.catchAt ? PALETTE.danger : PALETTE.coneEdge;
-      ctx.fillRect(grd.x - w / 2, grd.y - GUARD_RADIUS - 10, w * Math.min(1, grd.detect / DETECT.catchAt), h);
-    }
-    if (grd.mode === 'chase') {
-      ctx.strokeStyle = PALETTE.danger;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(grd.x, grd.y, GUARD_RADIUS + 6, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+    drawGuardFigure(ctx, grd.x, grd.y, grd.facing, grd.detect, grd.mode);
   }
 }
 
-const GUARD_RADIUS = 12;
+// A full guard figure: navy uniform, a peaked cap, a skin-tone head, and a
+// white exclamation/eye marker the moment the guard is alerted or chasing.
+// Roughly 34px tall so it reads in a shot; never a plain circle.
+function drawGuardFigure(ctx, x, y, facing, detect, mode) {
+  const hot = detect > 1;
+  const chasing = mode === 'chase';
+  ctx.save();
+  ctx.translate(x, y);
+  const r = GUARD.radius;
+  // Drop shadow.
+  ctx.fillStyle = 'rgba(0,0,0,0.34)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, r * 0.98, r * 0.7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Shoulders.
+  ctx.fillStyle = PALETTE.guardLite;
+  ctx.beginPath();
+  ctx.ellipse(0, -r * 0.18, r * 0.95, r * 0.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Torso in the navy uniform.
+  ctx.fillStyle = PALETTE.guard;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 0.78, r * 0.66, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.guardDark;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Skin-tone head, kept large and mostly clear of the cap so the face reads.
+  ctx.fillStyle = PALETTE.guardSkin;
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.48, r * 0.46, 0, Math.PI * 2);
+  ctx.fill();
+  // Peaked cap, a small crown sitting on top of the head.
+  ctx.fillStyle = PALETTE.guardCap;
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.72, r * 0.34, Math.PI, Math.PI * 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(-r * 0.40, -r * 0.80, r * 0.80, r * 0.15);
+  // A small brass badge.
+  ctx.fillStyle = PALETTE.gold;
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.66, 1.6, 0, Math.PI * 2);
+  ctx.fill();
+  // Alert marker: a white exclamation above the head when alerted or chasing.
+  if (chasing || hot) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.fillStyle = '#ffffff';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.45);
+    ctx.lineTo(0, -r * 1.05);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.94, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
 
 function drawVisionCone(g, ctx, grd) {
   const hot = grd.detect > 1;
@@ -550,17 +640,7 @@ function drawTitle(g, ctx) {
   // A bright showcase drawn after the dim so the cover reads instantly:
   // the sapphire in its glow, the burglar beside it, a guard cone behind.
   drawGem(ctx, 1000, 560, 22, 3);
-  ctx.fillStyle = PALETTE.burglar;
-  ctx.beginPath(); ctx.arc(885, 560, PLAYER.radius, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = PALETTE.scarf;
-  ctx.lineWidth = 4;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(885, 557);
-  ctx.lineTo(869, 559);
-  ctx.stroke();
-  ctx.fillStyle = PALETTE.burglarShade;
-  ctx.beginPath(); ctx.arc(885, 560, 5, 0, Math.PI * 2); ctx.fill();
+  drawBurglarFigure(ctx, 885, 560, -1, false, true, 3);
 
   // Level buttons, bottom row so the scene stays visible between text and buttons.
   const names = ['Gallery', 'Rotunda', 'Vault'];
@@ -648,18 +728,7 @@ function drawLevelScene(ctx, lvl) {
   // The gem in its glow, centre stage.
   drawGem(ctx, lvl.gem.x, lvl.gem.y, 14, 3);
   // A burglar figure posed mid-hall, scarf trailing.
-  const bx = 430, by = 420;
-  ctx.fillStyle = PALETTE.burglar;
-  ctx.beginPath(); ctx.arc(bx, by, PLAYER.radius, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = PALETTE.scarf;
-  ctx.lineWidth = 4;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(bx, by - 3);
-  ctx.lineTo(bx + 12, by - 1);
-  ctx.stroke();
-  ctx.fillStyle = PALETTE.burglarShade;
-  ctx.beginPath(); ctx.arc(bx, by, 5, 0, Math.PI * 2); ctx.fill();
+  drawBurglarFigure(ctx, 430, 420, 1, false, false, 3);
   // A few guards with cones for the backdrop.
   let i = 0;
   for (const gg of lvl.guards) {
@@ -667,10 +736,7 @@ function drawLevelScene(ctx, lvl) {
     const grd = { x: gg.x, y: gg.y, facing, detect: 0 };
     ctx.save();
     drawVisionConeSimple(ctx, grd);
-    ctx.fillStyle = PALETTE.guard;
-    ctx.beginPath(); ctx.arc(gg.x, gg.y, 12, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = PALETTE.guardCap;
-    ctx.beginPath(); ctx.arc(gg.x, gg.y, 6, 0, Math.PI * 2); ctx.fill();
+    drawGuardFigure(ctx, gg.x, gg.y, facing, 0, 'patrol');
     ctx.restore();
     i++;
   }

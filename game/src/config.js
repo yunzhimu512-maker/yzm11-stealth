@@ -31,13 +31,15 @@ export const PALETTE = {
   moon: 'rgba(185,222,255,0.13)',
   moonLine: 'rgba(220,240,255,0.28)',
   shadow: 'rgba(3,14,22,0.55)',
-  burglar: '#e9c37f',
-  burglarShade: '#b98f4e',
+  burglar: '#2c3446',
+  burglarShade: '#141924',
+  burglarLite: '#4a5568',
   scarf: '#f4ead2',
-  guard: '#c2463c',
-  guardDark: '#7c2724',
-  guardCap: '#5f1e1c',
-  guardLite: '#e07060',
+  guard: '#1e3a5f',
+  guardDark: '#12263f',
+  guardCap: '#0c2340',
+  guardLite: '#35608e',
+  guardSkin: '#e0b185',
   cone: 'rgba(255,186,64,0.30)',
   coneEdge: 'rgba(255,186,64,0.55)',
   coneHot: 'rgba(255,72,44,0.46)',
@@ -63,7 +65,7 @@ export const PALETTE = {
 };
 
 export const PLAYER = {
-  radius: 9,
+  radius: 16,
   walk: 148,
   crouch: 76,
   sprint: 262,
@@ -86,7 +88,7 @@ export const DETECT = {
 };
 
 export const GUARD = {
-  radius: 13,
+  radius: 17,
   walk: 64,
   chase: 152,
   investigate: 84,
