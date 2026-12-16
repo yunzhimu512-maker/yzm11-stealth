@@ -122,6 +122,9 @@ function gallery(rng) {
     moon: [
       rect(560, 200, 170, 130, 'moon'), rect(600, 540, 120, 90, 'moon'),
     ],
+    carpets: [
+      carpet(560, 40, 160, 130), carpet(120, 250, 140, 80), carpet(1020, 250, 140, 80),
+    ],
     guards: [
       { x: 350, y: 250, path: [[240, 180], [240, 430], [520, 430], [520, 180]], pause: 1.4 },
       { x: 930, y: 250, path: [[1040, 180], [1040, 430], [760, 430], [760, 180]], pause: 1.2 },
@@ -167,6 +170,10 @@ function rotunda(rng) {
     ],
     moon: [
       rect(560, 300, 160, 120, 'moon'),
+    ],
+    carpets: [
+      carpet(560, 80, 160, 130), carpet(560, 520, 160, 110),
+      carpet(180, 300, 130, 80), carpet(970, 300, 130, 80),
     ],
     guards: [
       { x: 640, y: 200, path: [[640, 200], [640, 520]], pause: 1.0 },
@@ -214,6 +221,10 @@ function vault(rng) {
     moon: [
       rect(560, 300, 160, 120, 'moon'),
     ],
+    carpets: [
+      carpet(560, 40, 160, 150), carpet(60, 40, 150, 90), carpet(1070, 40, 150, 90),
+      carpet(90, 560, 150, 90), carpet(1040, 560, 150, 90),
+    ],
     guards: [
       { x: 200, y: 400, path: [[160, 340], [160, 460]], pause: 1.0 },
       { x: 1080, y: 400, path: [[1120, 340], [1120, 460]], pause: 1.0 },
@@ -234,9 +245,21 @@ function vault(rng) {
 
 const BUILDERS = [gallery, rotunda, vault];
 
+// A rug laid between two points on the floor (used to fill empty corridors).
+function carpet(x, y, w, h) {
+  return { x, y, w, h, kind: 'carpet' };
+}
+
 export function buildLevel(index, seed = 1) {
   const rng = mulberry32(seed * 1000 + index * 77);
   const level = BUILDERS[index % BUILDERS.length](rng);
   level.index = index;
+  // Give each display case a cycled artefact so neighbours do not all show the
+  // same vase; pure decoration, no gameplay.
+  const cycle = ['vase', 'chalice', 'crown'];
+  let ci = 0;
+  for (const b of level.blockers) {
+    if (b.kind === 'case') { b.artefact = cycle[ci % 3]; ci++; }
+  }
   return level;
 }

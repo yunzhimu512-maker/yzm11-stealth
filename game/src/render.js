@@ -46,33 +46,83 @@ function drawBackground(g, ctx) {
 
 // ---- the level itself ----
 
-function drawLevel(g, ctx) {
-  const lvl = g.level;
+// The teal marble floor: alternating tile tones under a pale grout grid, so
+// the room reads as laid stone rather than a flat fill.
+function drawFloor(ctx, lvl) {
   ctx.fillStyle = PALETTE.floor;
   ctx.fillRect(0, 0, lvl.w, lvl.h);
-
-  // Grout grid: pale lines over the teal marble.
+  ctx.fillStyle = PALETTE.floorAlt;
+  let row = 0;
+  for (let ty = 0; ty < lvl.h; ty += 80, row++) {
+    for (let tx = (row % 2) * 80; tx < lvl.w; tx += 160) {
+      ctx.fillRect(tx, ty, 80, 80);
+    }
+  }
   ctx.strokeStyle = PALETTE.grout;
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let x = 0; x <= lvl.w; x += 80) { ctx.moveTo(x, 0); ctx.lineTo(x, lvl.h); }
   for (let y = 0; y <= lvl.h; y += 80) { ctx.moveTo(0, y); ctx.lineTo(lvl.w, y); }
   ctx.stroke();
+}
 
-  // Shadow zones and moonlight pools.
-  for (const z of lvl.shadows) {
-    ctx.fillStyle = PALETTE.shadow;
-    ctx.fillRect(z.x, z.y, z.w, z.h);
+// A soft cool pool of skylight: bright centre, gentle falloff, a crisp cool
+// rim, so moonlight pools are unmistakable against the teal marble.
+function drawMoonPool(ctx, z) {
+  const cx = z.x + z.w / 2, cy = z.y + z.h / 2;
+  const rad = Math.max(z.w, z.h) * 0.72;
+  const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+  grad.addColorStop(0, 'rgba(198,228,255,0.34)');
+  grad.addColorStop(0.65, 'rgba(168,208,245,0.18)');
+  grad.addColorStop(1, 'rgba(168,208,245,0.02)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(z.x - 10, z.y - 10, z.w + 20, z.h + 20);
+  ctx.strokeStyle = PALETTE.moonLine;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(z.x, z.y, z.w, z.h);
+}
+
+// A deep shadow pocket: a dark cool blur that pools under cover, clearly
+// darker than the lit marble and readable as somewhere the burglar can hide.
+function drawShadowZone(ctx, z) {
+  const cx = z.x + z.w / 2, cy = z.y + z.h / 2;
+  const rad = Math.max(z.w, z.h) * 0.78;
+  const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+  grad.addColorStop(0, 'rgba(2,9,18,0.68)');
+  grad.addColorStop(1, 'rgba(2,9,18,0.08)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(z.x - 8, z.y - 8, z.w + 16, z.h + 16);
+}
+
+function drawFloorZones(ctx, lvl) {
+  for (const z of lvl.moon) drawMoonPool(ctx, z);
+  for (const z of lvl.shadows) drawShadowZone(ctx, z);
+}
+
+// Faint diagonal moonbeams slanted across the room, so the scene reads as lit
+// by skylights at night rather than a flat diagram.
+function drawMoonbeams(ctx) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 3; i++) {
+    const x = 150 + i * 470;
+    ctx.fillStyle = 'rgba(150,200,255,0.05)';
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + 170, 0);
+    ctx.lineTo(x + 400, 720);
+    ctx.lineTo(x + 190, 720);
+    ctx.closePath();
+    ctx.fill();
   }
-  for (const z of lvl.moon) {
-    ctx.fillStyle = PALETTE.moon;
-    ctx.fillRect(z.x, z.y, z.w, z.h);
-  }
-  for (const z of lvl.moon) {
-    ctx.strokeStyle = PALETTE.moonLine;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(z.x, z.y, z.w, z.h);
-  }
+  ctx.restore();
+}
+
+function drawLevel(g, ctx) {
+  const lvl = g.level;
+  drawFloor(ctx, lvl);
+  drawFloorZones(ctx, lvl);
+  drawMoonbeams(ctx);
 
   // Burgundy carpets.
   for (const c of lvl.carpets || []) drawCarpet(ctx, c);
@@ -109,68 +159,178 @@ function drawCarpet(ctx, c) {
   ctx.fillStyle = PALETTE.carpet;
   ctx.fillRect(c.x, c.y, c.w, c.h);
   ctx.strokeStyle = PALETTE.carpetEdge;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(c.x, c.y, c.w, c.h);
+  ctx.lineWidth = 4;
+  ctx.strokeRect(c.x + 2, c.y + 2, c.w - 4, c.h - 4);
   ctx.strokeStyle = PALETTE.carpetInner;
   ctx.lineWidth = 1;
-  ctx.strokeRect(c.x + 8, c.y + 8, c.w - 16, c.h - 16);
+  ctx.strokeRect(c.x + 9, c.y + 9, c.w - 18, c.h - 18);
+  // A diamond medallion in the middle, so the rug reads as woven, not flat.
+  ctx.save();
+  ctx.globalAlpha = 0.6;
+  ctx.strokeStyle = PALETTE.carpetEdge;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(c.x + c.w / 2, c.y + 10);
+  ctx.lineTo(c.x + c.w - 10, c.y + c.h / 2);
+  ctx.lineTo(c.x + c.w / 2, c.y + c.h - 10);
+  ctx.lineTo(c.x + 10, c.y + c.h / 2);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawWall(ctx, b) {
+  // The room's outer wall, with a lit crown and a dark skirt so it reads as a
+  // solid boundary with depth.
   ctx.fillStyle = PALETTE.wall;
   ctx.fillRect(b.x, b.y, b.w, b.h);
   ctx.fillStyle = PALETTE.wallTop;
-  ctx.fillRect(b.x, b.y, b.w, 6);
+  ctx.fillRect(b.x, b.y, b.w, 7);
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.fillRect(b.x, b.y + b.h - 8, b.w, 8);
+}
+
+// Which display artefact to show in a case, drawn small and centred: a stone
+// vase, a gold chalice or a crown. Sized by the case so any case can hold one.
+function drawArtefact(ctx, x, y, kind, s) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (kind === 'vase') {
+    ctx.fillStyle = PALETTE.artefact;
+    ctx.beginPath();
+    ctx.moveTo(-s, -s * 0.4);
+    ctx.quadraticCurveTo(-s * 0.8, s * 0.5, 0, s * 0.85);
+    ctx.quadraticCurveTo(s * 0.8, s * 0.5, s, -s * 0.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = PALETTE.artefactShade;
+    ctx.fillRect(-s * 0.18, -s * 0.4, s * 0.36, s * 0.5);
+  } else if (kind === 'chalice') {
+    ctx.fillStyle = PALETTE.goldLite;
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.55, -s * 0.6);
+    ctx.quadraticCurveTo(-s * 0.9, s * 0.25, 0, s * 0.55);
+    ctx.quadraticCurveTo(s * 0.9, s * 0.25, s * 0.55, -s * 0.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillRect(-s * 0.5, s * 0.55, s, s * 0.28);
+  } else {
+    // Crown.
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillRect(-s * 0.7, -s * 0.15, s * 1.4, s * 0.55);
+    ctx.fillStyle = PALETTE.goldLite;
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * s * 0.5 - s * 0.08, -s * 0.15);
+      ctx.lineTo(i * s * 0.5, -s * 0.75);
+      ctx.lineTo(i * s * 0.5 + s * 0.08, -s * 0.15);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
 }
 
 function drawCase(ctx, b) {
-  ctx.fillStyle = PALETTE.gold;
+  const g = PALETTE;
+  // Gold frame with a mitred look: dark outer, warm body, bright inner line.
+  ctx.fillStyle = g.goldDark;
   ctx.fillRect(b.x, b.y, b.w, b.h);
-  ctx.fillStyle = PALETTE.goldDark;
-  ctx.fillRect(b.x, b.y, b.w, 6);
-  ctx.fillRect(b.x, b.y + b.h - 6, b.w, 6);
-  ctx.strokeStyle = PALETTE.goldLite;
+  ctx.fillStyle = g.gold;
+  ctx.fillRect(b.x + 4, b.y + 4, b.w - 8, b.h - 8);
+  ctx.fillStyle = g.goldLite;
+  ctx.fillRect(b.x + 4, b.y + 4, b.w - 8, 5);
+  // The glass pane, cooler and translucent.
+  ctx.fillStyle = g.glass;
+  ctx.fillRect(b.x + 8, b.y + 12, b.w - 16, b.h - 24);
+  // A diagonal glass highlight sweep.
+  ctx.strokeStyle = g.glassLine;
   ctx.lineWidth = 2;
-  ctx.strokeRect(b.x, b.y, b.w, b.h);
-  ctx.fillStyle = PALETTE.glass;
-  ctx.fillRect(b.x + 6, b.y + 10, b.w - 12, b.h - 20);
-  ctx.strokeStyle = PALETTE.glassLine;
+  ctx.beginPath();
+  ctx.moveTo(b.x + 14, b.y + b.h - 20);
+  ctx.lineTo(b.x + b.w - 16, b.y + 16);
+  ctx.stroke();
+  ctx.strokeStyle = g.glassLine;
   ctx.lineWidth = 1;
-  ctx.strokeRect(b.x + 6, b.y + 10, b.w - 12, b.h - 20);
+  ctx.strokeRect(b.x + 8, b.y + 12, b.w - 16, b.h - 24);
+  // The artefact inside, on a small gold plinth.
+  const kind = b.artefact || 'vase';
+  const s = Math.min(b.w, b.h) * 0.20;
+  drawArtefact(ctx, b.x + b.w / 2, b.y + b.h / 2, kind, s);
 }
 
 function drawStatue(ctx, b) {
+  const cx = b.x + b.w / 2;
+  // Marble pedestal with a lit edge.
   ctx.fillStyle = PALETTE.statueShade;
   ctx.fillRect(b.x, b.y, b.w, b.h);
   ctx.fillStyle = PALETTE.statue;
+  ctx.fillRect(b.x + 3, b.y + 3, b.w - 6, 5);
+  // A bust: head sphere, shoulders, a faint highlight on the crown.
+  ctx.fillStyle = PALETTE.statue;
   ctx.beginPath();
-  ctx.arc(b.x + b.w / 2, b.y + 16, b.w * 0.28, 0, Math.PI * 2);
+  ctx.arc(cx, b.y + b.h * 0.36, b.w * 0.30, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillRect(b.x + b.w * 0.22, b.y + 20, b.w * 0.56, b.h - 24);
+  ctx.beginPath();
+  ctx.moveTo(cx - b.w * 0.38, b.y + b.h * 0.86);
+  ctx.quadraticCurveTo(cx, b.y + b.h * 0.52, cx + b.w * 0.38, b.y + b.h * 0.86);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.30)';
+  ctx.beginPath();
+  ctx.arc(cx - b.w * 0.08, b.y + b.h * 0.30, b.w * 0.08, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function drawPillar(ctx, b) {
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  // A round stone column with a lit edge and a capital at top and base.
   ctx.fillStyle = PALETTE.pillar;
   ctx.fillRect(b.x, b.y, b.w, b.h);
   ctx.fillStyle = PALETTE.pillarLite;
   ctx.beginPath();
-  ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w * 0.32, 0, Math.PI * 2);
+  ctx.arc(cx, cy, b.w * 0.42, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.20)';
+  ctx.beginPath();
+  ctx.arc(cx - b.w * 0.12, cy - b.w * 0.12, b.w * 0.10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.pillarCap;
+  ctx.fillRect(b.x, b.y, b.w, 7);
+  ctx.fillRect(b.x, b.y + b.h - 7, b.w, 7);
 }
 
 function drawPlant(ctx, b) {
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  // A bronze pot with a dark rim, then a spray of broad leaves over it.
+  ctx.fillStyle = PALETTE.plantPot;
+  ctx.fillRect(b.x + b.w * 0.20, b.y + b.h * 0.55, b.w * 0.60, b.h * 0.42);
+  ctx.fillStyle = PALETTE.plantPotDark;
+  ctx.fillRect(b.x + b.w * 0.20, b.y + b.h * 0.55, b.w * 0.60, 5);
+  // Five broad leaves fanning up and out.
   ctx.fillStyle = PALETTE.plantDark;
-  ctx.fillRect(b.x + b.w * 0.2, b.y + b.h * 0.25, b.w * 0.6, b.h * 0.6);
-  ctx.fillStyle = PALETTE.plant;
-  ctx.beginPath();
   for (let i = 0; i < 5; i++) {
-    const a = -Math.PI / 2 + i * 0.5;
-    ctx.arc(b.x + b.w / 2 + Math.cos(a) * b.w * 0.22, b.y + b.h / 2 + Math.sin(a) * b.h * 0.22, b.w * 0.3, 0, Math.PI * 2);
+    const a = -Math.PI / 2 + (i - 2) * 0.55;
+    const lx = cx + Math.cos(a) * b.w * 0.34;
+    const ly = cy + Math.sin(a) * b.h * 0.30;
+    ctx.beginPath();
+    ctx.ellipse(lx, ly, b.w * 0.22, b.h * 0.13, a, 0, Math.PI * 2);
+    ctx.fill();
   }
-  ctx.fill();
+  // A lighter inner leaf fan over the top for depth.
+  ctx.fillStyle = PALETTE.plant;
+  for (let i = 0; i < 3; i++) {
+    const a = -Math.PI / 2 + (i - 1) * 0.6;
+    const lx = cx + Math.cos(a) * b.w * 0.16;
+    const ly = cy + Math.sin(a) * b.h * 0.22;
+    ctx.beginPath();
+    ctx.ellipse(lx, ly, b.w * 0.14, b.h * 0.09, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = PALETTE.plantLite;
   ctx.beginPath();
-  ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w * 0.16, 0, Math.PI * 2);
+  ctx.arc(cx, cy - b.h * 0.04, b.w * 0.09, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -669,13 +829,24 @@ function drawTitle(g, ctx) {
   // floor the way a uniform dim did.
   const demo = demoScene(g);
   drawLevelScene(ctx, demo);
-  const gd = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
+  // Keep the title band and the button band legible with a flat dark bar each,
+  // plus a short fade off each edge. The flat bars compress far better than a
+  // full-height gradient, so the title PNG stays well under the 256 KiB cap
+  // while the middle of the museum stays bright.
+  ctx.fillStyle = 'rgba(4,13,18,0.80)';
+  ctx.fillRect(0, 0, CANVAS_W, 210);
+  ctx.fillStyle = 'rgba(4,13,18,0.62)';
+  ctx.fillRect(0, 552, CANVAS_W, 168);
+  let gd = ctx.createLinearGradient(0, 210, 0, 250);
   gd.addColorStop(0, 'rgba(4,13,18,0.80)');
-  gd.addColorStop(0.24, 'rgba(4,13,18,0.30)');
-  gd.addColorStop(0.70, 'rgba(4,13,18,0.06)');
-  gd.addColorStop(1, 'rgba(4,13,18,0.64)');
+  gd.addColorStop(1, 'rgba(4,13,18,0)');
   ctx.fillStyle = gd;
-  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  ctx.fillRect(0, 210, CANVAS_W, 40);
+  gd = ctx.createLinearGradient(0, 512, 0, 552);
+  gd.addColorStop(0, 'rgba(4,13,18,0)');
+  gd.addColorStop(1, 'rgba(4,13,18,0.62)');
+  ctx.fillStyle = gd;
+  ctx.fillRect(0, 512, CANVAS_W, 40);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -734,22 +905,16 @@ function demoScene(g) {
 function drawLevelScene(ctx, lvl) {
   // A static render of a level for the title backdrop: floor, cover, guards,
   // cameras, the gem and the burglar — every piece of the game in one frame.
-  ctx.fillStyle = PALETTE.floor;
-  ctx.fillRect(0, 0, lvl.w, lvl.h);
-  ctx.strokeStyle = PALETTE.grout;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let x = 0; x <= lvl.w; x += 80) { ctx.moveTo(x, 0); ctx.lineTo(x, lvl.h); }
-  for (let y = 0; y <= lvl.h; y += 80) { ctx.moveTo(0, y); ctx.lineTo(lvl.w, y); }
-  ctx.stroke();
-  for (const z of lvl.shadows) { ctx.fillStyle = PALETTE.shadow; ctx.fillRect(z.x, z.y, z.w, z.h); }
-  for (const z of lvl.moon) { ctx.fillStyle = PALETTE.moon; ctx.fillRect(z.x, z.y, z.w, z.h); }
+  drawFloor(ctx, lvl);
+  drawFloorZones(ctx, lvl);
+  drawMoonbeams(ctx);
   for (const b of lvl.blockers) {
     if (b.kind === 'wall') drawWall(ctx, b);
     else if (b.kind === 'case') drawCase(ctx, b);
     else if (b.kind === 'statue') drawStatue(ctx, b);
     else if (b.kind === 'pillar') drawPillar(ctx, b);
     else if (b.kind === 'plant') drawPlant(ctx, b);
+    else if (b.kind === 'pedestal') drawPedestal(ctx, b);
   }
   // The exit and a scatter of coins, so the backdrop reads as a complete
   // museum from edge to edge instead of a top-heavy, sparse lower half.
