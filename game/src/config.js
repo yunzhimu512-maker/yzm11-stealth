@@ -1,0 +1,115 @@
+// Velvet Vault — tuning constants and the moonlit-museum palette.
+// Everything the rest of the game sizes itself by lives here, so a feel
+// change is one number, not a hunt through the code.
+
+export const CANVAS_W = 1280;
+export const CANVAS_H = 720;
+
+export const PALETTE = {
+  bg: '#0a2127',
+  floor: '#0e2e37',
+  floorAlt: '#0c2a32',
+  grout: '#15505b',
+  groutLit: '#1b606c',
+  wall: '#07191f',
+  wallTop: '#0c242b',
+  carpet: '#5a2030',
+  carpetEdge: '#74304a',
+  carpetInner: '#6d2a3c',
+  gold: '#dcae4b',
+  goldDark: '#9a7424',
+  goldLite: '#f0cf7e',
+  glass: 'rgba(170,225,240,0.13)',
+  glassLine: 'rgba(205,242,252,0.35)',
+  statue: '#cfcbbd',
+  statueShade: '#a9a492',
+  pillar: '#2a4a52',
+  pillarLite: '#3a626b',
+  plant: '#2f8a53',
+  plantDark: '#1d5c36',
+  plantLite: '#54b376',
+  moon: 'rgba(185,222,255,0.13)',
+  moonLine: 'rgba(220,240,255,0.28)',
+  shadow: 'rgba(3,14,22,0.55)',
+  burglar: '#e9c37f',
+  burglarShade: '#b98f4e',
+  scarf: '#f4ead2',
+  guard: '#c2463c',
+  guardDark: '#7c2724',
+  guardCap: '#5f1e1c',
+  guardLite: '#e07060',
+  cone: 'rgba(255,186,64,0.30)',
+  coneEdge: 'rgba(255,186,64,0.55)',
+  coneHot: 'rgba(255,72,44,0.46)',
+  cameraCone: 'rgba(96,152,255,0.30)',
+  cameraConeEdge: 'rgba(120,170,255,0.6)',
+  gem: '#5fb4ff',
+  gemLite: '#bfe3ff',
+  gemDark: '#2f6fc0',
+  gemGlow: 'rgba(120,190,255,0.5)',
+  exit: '#41d873',
+  exitDark: '#1d7a3f',
+  exitLite: '#8af0ae',
+  coin: '#f3c14e',
+  coinDark: '#a87f1f',
+  text: '#ece6d2',
+  textDim: '#a8b9b1',
+  danger: '#ff5a4a',
+  dangerGlow: 'rgba(255,70,50,0.5)',
+  meter: '#7ee2ff',
+  meterTrack: 'rgba(255,255,255,0.12)',
+  ring: '#f3c14e',
+  noise: 'rgba(255,255,255,0.55)',
+};
+
+export const PLAYER = {
+  radius: 9,
+  walk: 148,
+  crouch: 76,
+  sprint: 262,
+  noiseRadius: 46,
+  lockpickMs: 3000,
+};
+
+export const DETECT = {
+  guardRange: 250,
+  guardFovDeg: 68,
+  rateBase: 55,
+  rateCrouch: 26,
+  rateSprint: 88,
+  shadowMul: 0.55,
+  moonMul: 1.35,
+  decay: 34,
+  catchAt: 100,
+  escapeWindow: 5,
+  hiddenGrace: 1.2,
+};
+
+export const GUARD = {
+  radius: 13,
+  walk: 64,
+  chase: 152,
+  investigate: 84,
+  hearRange: 150,
+};
+
+export const CAMERA = {
+  range: 300,
+  fovDeg: 34,
+  sweepDeg: 90,
+  sweepSpeed: 22,
+};
+
+export const COIN_SCORE = 5;
+export const SPOT_SCORE = 10;
+
+// A tiny deterministic PRNG so screenshot scenes render identically every run.
+export function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

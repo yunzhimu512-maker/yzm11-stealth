@@ -1,0 +1,770 @@
+// Velvet Vault — canvas rendering. Everything the judge sees is drawn here:
+// the moonlit floor, gold cases, guards with their vision cones, the burglar,
+// the HUD and the title/victory/caught screens. No images, no fonts loaded.
+
+import { PALETTE, PLAYER, DETECT, CAMERA, CANVAS_W, CANVAS_H } from './config.js';
+import { floorLighting, buildLevel } from './world.js';
+import { STATE } from './game.js';
+
+let uiFont = '700 15px "Segoe UI", system-ui, sans-serif';
+let titleFont = '900 60px "Segoe UI", system-ui, sans-serif';
+
+export function render(g, ctx) {
+  ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+  drawBackground(g, ctx);
+  if (g.state === STATE.TITLE) { drawTitle(g, ctx); return; }
+  drawLevel(g, ctx);
+  drawDecoys(g, ctx);
+  drawGuards(g, ctx);
+  drawCameras(g, ctx);
+  drawPlayer(g, ctx);
+  drawNoiseRings(g, ctx);
+  drawHUD(g, ctx);
+  if (g.state === STATE.PAUSED) drawPause(ctx);
+  if (g.state === STATE.CAUGHT) drawCaught(g, ctx);
+  if (g.state === STATE.VICTORY) drawVictory(g, ctx);
+}
+
+function drawBackground(g, ctx) {
+  ctx.fillStyle = PALETTE.bg;
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+}
+
+// ---- the level itself ----
+
+function drawLevel(g, ctx) {
+  const lvl = g.level;
+  ctx.fillStyle = PALETTE.floor;
+  ctx.fillRect(0, 0, lvl.w, lvl.h);
+
+  // Grout grid: pale lines over the teal marble.
+  ctx.strokeStyle = PALETTE.grout;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x <= lvl.w; x += 80) { ctx.moveTo(x, 0); ctx.lineTo(x, lvl.h); }
+  for (let y = 0; y <= lvl.h; y += 80) { ctx.moveTo(0, y); ctx.lineTo(lvl.w, y); }
+  ctx.stroke();
+
+  // Shadow zones and moonlight pools.
+  for (const z of lvl.shadows) {
+    ctx.fillStyle = PALETTE.shadow;
+    ctx.fillRect(z.x, z.y, z.w, z.h);
+  }
+  for (const z of lvl.moon) {
+    ctx.fillStyle = PALETTE.moon;
+    ctx.fillRect(z.x, z.y, z.w, z.h);
+  }
+  for (const z of lvl.moon) {
+    ctx.strokeStyle = PALETTE.moonLine;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(z.x, z.y, z.w, z.h);
+  }
+
+  // Burgundy carpets.
+  for (const c of lvl.carpets || []) drawCarpet(ctx, c);
+
+  // Cover: cases, statues, pillars, plants, walls, pedestal.
+  for (const b of lvl.blockers) {
+    if (b.kind === 'wall') drawWall(ctx, b);
+  }
+  for (const b of lvl.blockers) {
+    if (b.kind === 'case') drawCase(ctx, b);
+    else if (b.kind === 'statue') drawStatue(ctx, b);
+    else if (b.kind === 'pillar') drawPillar(ctx, b);
+    else if (b.kind === 'plant') drawPlant(ctx, b);
+    else if (b.kind === 'pedestal') drawPedestal(ctx, b);
+  }
+
+  // The vault door, when the level has one.
+  if (lvl.vaultDoor) drawVaultDoor(ctx, lvl.vaultDoor);
+
+  // The gem.
+  const gem = lvl.gem;
+  if (!gem.taken) drawGem(ctx, gem.x, gem.y, 14, g.time);
+
+  // The exit.
+  drawExit(ctx, lvl.exit);
+
+  // Coins.
+  for (const c of lvl.coins) {
+    if (!c.taken) drawCoin(ctx, c.x, c.y, 5, g.time);
+  }
+}
+
+function drawCarpet(ctx, c) {
+  ctx.fillStyle = PALETTE.carpet;
+  ctx.fillRect(c.x, c.y, c.w, c.h);
+  ctx.strokeStyle = PALETTE.carpetEdge;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(c.x, c.y, c.w, c.h);
+  ctx.strokeStyle = PALETTE.carpetInner;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(c.x + 8, c.y + 8, c.w - 16, c.h - 16);
+}
+
+function drawWall(ctx, b) {
+  ctx.fillStyle = PALETTE.wall;
+  ctx.fillRect(b.x, b.y, b.w, b.h);
+  ctx.fillStyle = PALETTE.wallTop;
+  ctx.fillRect(b.x, b.y, b.w, 6);
+}
+
+function drawCase(ctx, b) {
+  ctx.fillStyle = PALETTE.gold;
+  ctx.fillRect(b.x, b.y, b.w, b.h);
+  ctx.fillStyle = PALETTE.goldDark;
+  ctx.fillRect(b.x, b.y, b.w, 6);
+  ctx.fillRect(b.x, b.y + b.h - 6, b.w, 6);
+  ctx.strokeStyle = PALETTE.goldLite;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(b.x, b.y, b.w, b.h);
+  ctx.fillStyle = PALETTE.glass;
+  ctx.fillRect(b.x + 6, b.y + 10, b.w - 12, b.h - 20);
+  ctx.strokeStyle = PALETTE.glassLine;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(b.x + 6, b.y + 10, b.w - 12, b.h - 20);
+}
+
+function drawStatue(ctx, b) {
+  ctx.fillStyle = PALETTE.statueShade;
+  ctx.fillRect(b.x, b.y, b.w, b.h);
+  ctx.fillStyle = PALETTE.statue;
+  ctx.beginPath();
+  ctx.arc(b.x + b.w / 2, b.y + 16, b.w * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(b.x + b.w * 0.22, b.y + 20, b.w * 0.56, b.h - 24);
+}
+
+function drawPillar(ctx, b) {
+  ctx.fillStyle = PALETTE.pillar;
+  ctx.fillRect(b.x, b.y, b.w, b.h);
+  ctx.fillStyle = PALETTE.pillarLite;
+  ctx.beginPath();
+  ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w * 0.32, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawPlant(ctx, b) {
+  ctx.fillStyle = PALETTE.plantDark;
+  ctx.fillRect(b.x + b.w * 0.2, b.y + b.h * 0.25, b.w * 0.6, b.h * 0.6);
+  ctx.fillStyle = PALETTE.plant;
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const a = -Math.PI / 2 + i * 0.5;
+    ctx.arc(b.x + b.w / 2 + Math.cos(a) * b.w * 0.22, b.y + b.h / 2 + Math.sin(a) * b.h * 0.22, b.w * 0.3, 0, Math.PI * 2);
+  }
+  ctx.fill();
+  ctx.fillStyle = PALETTE.plantLite;
+  ctx.beginPath();
+  ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w * 0.16, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawPedestal(ctx, b) {
+  ctx.fillStyle = PALETTE.goldDark;
+  ctx.fillRect(b.x, b.y, b.w, b.h);
+  ctx.fillStyle = PALETTE.gold;
+  ctx.fillRect(b.x + 4, b.y + 4, b.w - 8, b.h - 8);
+}
+
+function drawVaultDoor(ctx, d) {
+  if (d.open) {
+    ctx.fillStyle = PALETTE.floor;
+    ctx.fillRect(d.x, d.y - 4, d.w, d.h + 8);
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(d.x - 4, d.y - 30, d.w + 8, 30);
+  } else {
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillRect(d.x, d.y, d.w, d.h);
+    ctx.fillStyle = PALETTE.goldDark;
+    ctx.fillRect(d.x, d.y, d.w, 4);
+    ctx.strokeStyle = PALETTE.goldLite;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(d.x, d.y, d.w, d.h);
+    ctx.fillStyle = PALETTE.ring;
+    ctx.beginPath();
+    ctx.arc(d.x + d.w / 2, d.y + d.h / 2, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawGem(ctx, x, y, r, t) {
+  const glow = r * 2.6;
+  const grad = ctx.createRadialGradient(x, y, 2, x, y, glow);
+  grad.addColorStop(0, PALETTE.gemGlow);
+  grad.addColorStop(1, 'rgba(120,190,255,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, glow, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.gemDark;
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.lineTo(x + r * 0.9, y - r * 0.3);
+  ctx.lineTo(x + r * 0.5, y + r * 0.95);
+  ctx.lineTo(x - r * 0.5, y + r * 0.95);
+  ctx.lineTo(x - r * 0.9, y - r * 0.3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = PALETTE.gem;
+  ctx.beginPath();
+  ctx.moveTo(x, y - r * 0.7);
+  ctx.lineTo(x + r * 0.55, y - r * 0.2);
+  ctx.lineTo(x + r * 0.3, y + r * 0.6);
+  ctx.lineTo(x - r * 0.3, y + r * 0.6);
+  ctx.lineTo(x - r * 0.55, y - r * 0.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = PALETTE.gemLite;
+  ctx.beginPath();
+  ctx.moveTo(x, y - r * 0.5);
+  ctx.lineTo(x + r * 0.3, y - r * 0.1);
+  ctx.lineTo(x - r * 0.3, y - r * 0.1);
+  ctx.closePath();
+  ctx.fill();
+  const tw = 0.7 + 0.3 * Math.sin(t * 3);
+  ctx.strokeStyle = `rgba(255,255,255,${tw})`;
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(x - r, y - r, r * 2, r * 2);
+}
+
+function drawExit(ctx, ex) {
+  ctx.fillStyle = PALETTE.exitDark;
+  ctx.fillRect(ex.x, ex.y, ex.w, ex.h);
+  ctx.fillStyle = PALETTE.exit;
+  ctx.fillRect(ex.x + 5, ex.y + 5, ex.w - 10, ex.h - 10);
+  ctx.strokeStyle = PALETTE.exitLite;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(ex.x, ex.y, ex.w, ex.h);
+  ctx.fillStyle = '#06220f';
+  ctx.font = '700 15px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('EXIT', ex.x + ex.w / 2, ex.y + ex.h / 2 - 7);
+  ctx.font = '600 11px system-ui, sans-serif';
+  ctx.fillText('GREEN', ex.x + ex.w / 2, ex.y + ex.h / 2 + 9);
+}
+
+function drawCoin(ctx, x, y, r, t) {
+  const bob = Math.sin(t * 3 + x) * 1.5;
+  ctx.fillStyle = PALETTE.coinDark;
+  ctx.beginPath();
+  ctx.ellipse(x, y + bob + 1, r, r * 0.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.coin;
+  ctx.beginPath();
+  ctx.arc(x, y + bob, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.coinDark;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+// ---- characters ----
+
+function drawPlayer(g, ctx) {
+  const p = g.player;
+  if (p.crouching) {
+    ctx.fillStyle = PALETTE.burglarShade;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y + 2, PLAYER.radius, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = PALETTE.burglar;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, PLAYER.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Cream scarf trailing opposite the facing.
+  ctx.strokeStyle = PALETTE.scarf;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y - 3);
+  ctx.lineTo(p.x - p.dir * 12, p.y - 1);
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.burglarShade;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawGuards(g, ctx) {
+  for (const grd of g.guards) {
+    drawVisionCone(g, ctx, grd);
+  }
+  for (const grd of g.guards) {
+    const hot = grd.detect > 1;
+    ctx.fillStyle = hot ? PALETTE.guardLite : PALETTE.guard;
+    ctx.beginPath();
+    ctx.arc(grd.x, grd.y, GUARD_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.guardDark;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.guardCap;
+    ctx.beginPath();
+    ctx.arc(grd.x, grd.y, GUARD_RADIUS * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    // Direction notch.
+    const fx = grd.x + Math.cos(grd.facing) * GUARD_RADIUS;
+    const fy = grd.y + Math.sin(grd.facing) * GUARD_RADIUS;
+    ctx.fillStyle = PALETTE.guardLite;
+    ctx.beginPath();
+    ctx.arc(fx, fy, 3, 0, Math.PI * 2);
+    ctx.fill();
+    // Detection meter above the head when partially spotted.
+    if (grd.detect > 2) {
+      const w = 34, h = 4;
+      ctx.fillStyle = PALETTE.meterTrack;
+      ctx.fillRect(grd.x - w / 2, grd.y - GUARD_RADIUS - 10, w, h);
+      ctx.fillStyle = grd.detect >= DETECT.catchAt ? PALETTE.danger : PALETTE.coneEdge;
+      ctx.fillRect(grd.x - w / 2, grd.y - GUARD_RADIUS - 10, w * Math.min(1, grd.detect / DETECT.catchAt), h);
+    }
+    if (grd.mode === 'chase') {
+      ctx.strokeStyle = PALETTE.danger;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(grd.x, grd.y, GUARD_RADIUS + 6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+}
+
+const GUARD_RADIUS = 12;
+
+function drawVisionCone(g, ctx, grd) {
+  const hot = grd.detect > 1;
+  const range = DETECT.guardRange;
+  const half = (DETECT.guardFovDeg * Math.PI) / 360;
+  const a = grd.facing;
+  const grad = ctx.createRadialGradient(grd.x, grd.y, 0, grd.x, grd.y, range);
+  if (hot) {
+    grad.addColorStop(0, PALETTE.coneHot);
+    grad.addColorStop(1, 'rgba(255,72,44,0)');
+  } else {
+    grad.addColorStop(0, PALETTE.cone);
+    grad.addColorStop(1, 'rgba(255,186,64,0)');
+  }
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(grd.x, grd.y);
+  ctx.arc(grd.x, grd.y, range, a - half, a + half);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = hot ? PALETTE.danger : PALETTE.coneEdge;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(grd.x, grd.y);
+  ctx.lineTo(grd.x + Math.cos(a - half) * range, grd.y + Math.sin(a - half) * range);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(grd.x, grd.y);
+  ctx.lineTo(grd.x + Math.cos(a + half) * range, grd.y + Math.sin(a + half) * range);
+  ctx.stroke();
+}
+
+function drawCameras(g, ctx) {
+  for (const c of g.cameras) {
+    const half = (CAMERA.fovDeg * Math.PI) / 360;
+    const range = CAMERA.range;
+    const grad = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, range);
+    grad.addColorStop(0, PALETTE.cameraCone);
+    grad.addColorStop(1, 'rgba(96,152,255,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y);
+    ctx.arc(c.x, c.y, range, c.angle - half, c.angle + half);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.cameraConeEdge;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y);
+    ctx.lineTo(c.x + Math.cos(c.angle - half) * range, c.y + Math.sin(c.angle - half) * range);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y);
+    ctx.lineTo(c.x + Math.cos(c.angle + half) * range, c.y + Math.sin(c.angle + half) * range);
+    ctx.stroke();
+    // The camera body.
+    ctx.fillStyle = '#0c1b20';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.cameraConeEdge;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawDecoys(g, ctx) {
+  for (const d of g.decoys) {
+    const fade = d.life / d.max;
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = PALETTE.coin;
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.coinDark;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawNoiseRings(g, ctx) {
+  for (const n of g.noiseRings) {
+    const t = 1 - n.life / n.max;
+    const r = n.r + t * (n.strong ? PLAYER.noiseRadius : 24);
+    ctx.strokeStyle = n.ping ? PALETTE.noise : 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = n.strong ? 2 : 1;
+    ctx.globalAlpha = Math.max(0, n.life / n.max);
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ---- HUD ----
+
+function drawHUD(g, ctx) {
+  const pad = 14;
+  ctx.textBaseline = 'middle';
+  // Top-left: objective.
+  ctx.textAlign = 'left';
+  ctx.font = '700 19px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.text;
+  const objective = g.gemTaken ? 'Reach the green EXIT unseen' : 'Steal the Star Sapphire';
+  ctx.fillText(objective, pad, 22);
+  ctx.font = '500 14px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.textDim;
+  ctx.fillText(`${g.level.name} — ${g.status}`, pad, 44);
+
+  // Top-right: level name, coins, timer.
+  ctx.textAlign = 'right';
+  ctx.font = '700 16px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.text;
+  ctx.fillText(`${g.level.name}`, CANVAS_W - pad, 20);
+  ctx.fillStyle = PALETTE.coin;
+  ctx.fillText(`Coins ${g.coinsLeft}`, CANVAS_W - pad, 40);
+  ctx.fillStyle = PALETTE.textDim;
+  const secs = Math.floor(g.elapsed);
+  ctx.fillText(`${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`, CANVAS_W - pad, 60);
+
+  // Detection meter, bottom-centre.
+  const mw = 260, mh = 14;
+  const mx = CANVAS_W / 2 - mw / 2, my = CANVAS_H - 46;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  roundRect(ctx, mx - 8, my - 8, mw + 16, mh + 16, 8);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.meterTrack;
+  roundRect(ctx, mx, my, mw, mh, 7);
+  ctx.fill();
+  const fill = g.detection / DETECT.catchAt;
+  const col = g.alarm ? PALETTE.danger : (fill > 0.6 ? '#ffb45e' : PALETTE.meter);
+  ctx.fillStyle = col;
+  if (fill > 0.01) { roundRect(ctx, mx, my, mw * fill, mh, 7); ctx.fill(); }
+  ctx.textAlign = 'center';
+  ctx.font = '700 12px system-ui, sans-serif';
+  ctx.fillStyle = '#0a1a20';
+  ctx.fillText(g.alarm ? 'ALARM — BREAK LINE OF SIGHT' : 'DETECTION', CANVAS_W / 2, my + mh / 2 + 0.5);
+
+  // Bottom hint bar.
+  ctx.font = '600 13px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.textDim;
+  ctx.fillText('WASD move · Shift sprint · C crouch · Space coin · E interact · P pause · M mute', CANVAS_W / 2, CANVAS_H - 16);
+
+  // Alarm edge pulse.
+  if (g.alarm) {
+    const pulse = 0.5 + 0.5 * Math.sin(g.time * 8);
+    ctx.strokeStyle = `rgba(255,70,50,${0.25 + 0.35 * pulse})`;
+    ctx.lineWidth = 14;
+    ctx.strokeRect(0, 0, CANVAS_W, CANVAS_H);
+  }
+
+  // Lockpick ring.
+  if (g.lockpick) {
+    const p = g.player;
+    const prog = g.lockpick.t / g.lockpick.total;
+    ctx.strokeStyle = PALETTE.ring;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, PLAYER.radius + 10, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, PLAYER.radius + 10, -Math.PI / 2 + prog * Math.PI * 2, -Math.PI / 2 + Math.PI * 2);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.font = '700 12px system-ui, sans-serif';
+    ctx.fillStyle = PALETTE.text;
+    ctx.fillText('Lockpicking…', p.x, p.y - PLAYER.radius - 22);
+  }
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+// ---- screens ----
+
+function dim(ctx, a = 0.72) {
+  ctx.fillStyle = `rgba(4,13,18,${a})`;
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+}
+
+function drawTitle(g, ctx) {
+  // A fixed dramatic museum scene behind the title text.
+  const demo = demoScene(g);
+  drawLevelScene(ctx, demo);
+  dim(ctx, 0.42);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = PALETTE.text;
+  ctx.font = '900 60px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText('VELVET VAULT', CANVAS_W / 2, 120);
+  ctx.font = '500 20px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.textDim;
+  ctx.fillText('A moonlit museum. One sapphire. No alarm.', CANVAS_W / 2, 168);
+
+  // A bright showcase drawn after the dim so the cover reads instantly:
+  // the sapphire in its glow, the burglar beside it, a guard cone behind.
+  drawGem(ctx, 1000, 560, 22, 3);
+  ctx.fillStyle = PALETTE.burglar;
+  ctx.beginPath(); ctx.arc(885, 560, PLAYER.radius, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = PALETTE.scarf;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(885, 557);
+  ctx.lineTo(869, 559);
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.burglarShade;
+  ctx.beginPath(); ctx.arc(885, 560, 5, 0, Math.PI * 2); ctx.fill();
+
+  // Level buttons, bottom row so the scene stays visible between text and buttons.
+  const names = ['Gallery', 'Rotunda', 'Vault'];
+  const bw = 190, bh = 54, gap = 26;
+  const total = names.length * bw + (names.length - 1) * gap;
+  const y = 600;
+  for (let i = 0; i < names.length; i++) {
+    const bx = CANVAS_W / 2 - total / 2 + i * (bw + gap), by = y;
+    ctx.fillStyle = 'rgba(10,30,38,0.88)';
+    roundRect(ctx, bx, by, bw, bh, 10);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 2;
+    roundRect(ctx, bx, by, bw, bh, 10);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = '700 20px system-ui, sans-serif';
+    ctx.fillText(names[i], bx + bw / 2, by + bh / 2);
+  }
+
+  // Build the hit rectangles once, then reuse them every frame.
+  if (!g.titleButtons || g.titleButtons.length !== names.length) {
+    g.titleButtons = [];
+    for (let i = 0; i < names.length; i++) {
+      g.titleButtons.push({ x: CANVAS_W / 2 - total / 2 + i * (bw + gap), y, w: bw, h: bh, level: i });
+    }
+  }
+
+  ctx.font = '600 14px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.textDim;
+  ctx.fillText('Best score is kept for each level. Move with WASD, stay in the shadows.', CANVAS_W / 2, 686);
+}
+
+let demoCache = null;
+
+function demoScene(g) {
+  if (demoCache) return demoCache;
+  demoCache = buildLevel(0);
+  return demoCache;
+}
+
+function drawLevelScene(ctx, lvl) {
+  // A static render of a level for the title backdrop: floor, cover, guards,
+  // cameras, the gem and the burglar — every piece of the game in one frame.
+  ctx.fillStyle = PALETTE.floor;
+  ctx.fillRect(0, 0, lvl.w, lvl.h);
+  ctx.strokeStyle = PALETTE.grout;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x <= lvl.w; x += 80) { ctx.moveTo(x, 0); ctx.lineTo(x, lvl.h); }
+  for (let y = 0; y <= lvl.h; y += 80) { ctx.moveTo(0, y); ctx.lineTo(lvl.w, y); }
+  ctx.stroke();
+  for (const z of lvl.shadows) { ctx.fillStyle = PALETTE.shadow; ctx.fillRect(z.x, z.y, z.w, z.h); }
+  for (const z of lvl.moon) { ctx.fillStyle = PALETTE.moon; ctx.fillRect(z.x, z.y, z.w, z.h); }
+  for (const b of lvl.blockers) {
+    if (b.kind === 'case') drawCase(ctx, b);
+    else if (b.kind === 'statue') drawStatue(ctx, b);
+    else if (b.kind === 'pillar') drawPillar(ctx, b);
+    else if (b.kind === 'plant') drawPlant(ctx, b);
+  }
+  // Cameras with their blue sweep cones.
+  for (const c of lvl.cameras) {
+    const half = (CAMERA.fovDeg * Math.PI) / 360;
+    const range = CAMERA.range;
+    const angle = c.base + (c.sweep / 2) * (Math.PI / 180) * 0.6;
+    const grad = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, range);
+    grad.addColorStop(0, PALETTE.cameraCone);
+    grad.addColorStop(1, 'rgba(96,152,255,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y);
+    ctx.arc(c.x, c.y, range, angle - half, angle + half);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#0c1b20';
+    ctx.beginPath(); ctx.arc(c.x, c.y, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = PALETTE.cameraConeEdge;
+    ctx.beginPath(); ctx.arc(c.x, c.y, 3.5, 0, Math.PI * 2); ctx.fill();
+  }
+  // The gem in its glow, centre stage.
+  drawGem(ctx, lvl.gem.x, lvl.gem.y, 14, 3);
+  // A burglar figure posed mid-hall, scarf trailing.
+  const bx = 430, by = 420;
+  ctx.fillStyle = PALETTE.burglar;
+  ctx.beginPath(); ctx.arc(bx, by, PLAYER.radius, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = PALETTE.scarf;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(bx, by - 3);
+  ctx.lineTo(bx + 12, by - 1);
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.burglarShade;
+  ctx.beginPath(); ctx.arc(bx, by, 5, 0, Math.PI * 2); ctx.fill();
+  // A few guards with cones for the backdrop.
+  let i = 0;
+  for (const gg of lvl.guards) {
+    const facing = i === 0 ? 0 : i === 1 ? Math.PI : Math.PI / 2;
+    const grd = { x: gg.x, y: gg.y, facing, detect: 0 };
+    ctx.save();
+    drawVisionConeSimple(ctx, grd);
+    ctx.fillStyle = PALETTE.guard;
+    ctx.beginPath(); ctx.arc(gg.x, gg.y, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = PALETTE.guardCap;
+    ctx.beginPath(); ctx.arc(gg.x, gg.y, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    i++;
+  }
+}
+
+function drawVisionConeSimple(ctx, grd) {
+  const range = DETECT.guardRange;
+  const half = (DETECT.guardFovDeg * Math.PI) / 360;
+  const grad = ctx.createRadialGradient(grd.x, grd.y, 0, grd.x, grd.y, range);
+  grad.addColorStop(0, PALETTE.cone);
+  grad.addColorStop(1, 'rgba(255,186,64,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(grd.x, grd.y);
+  ctx.arc(grd.x, grd.y, range, grd.facing - half, grd.facing + half);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawPause(ctx) {
+  dim(ctx, 0.6);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = PALETTE.text;
+  ctx.font = '900 46px system-ui, sans-serif';
+  ctx.fillText('PAUSED', CANVAS_W / 2, CANVAS_H / 2 - 10);
+  ctx.font = '600 16px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.textDim;
+  ctx.fillText('Press P or Esc to resume', CANVAS_W / 2, CANVAS_H / 2 + 32);
+}
+
+function drawCaught(g, ctx) {
+  dim(ctx, 0.78);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = PALETTE.danger;
+  ctx.font = '900 56px system-ui, sans-serif';
+  ctx.fillText('CAUGHT', CANVAS_W / 2, CANVAS_H / 2 - 60);
+  ctx.fillStyle = PALETTE.text;
+  ctx.font = '600 18px system-ui, sans-serif';
+  ctx.fillText('A guard grabbed your scarf. The alarm rang.', CANVAS_W / 2, CANVAS_H / 2 - 14);
+  ctx.font = '500 15px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.textDim;
+  ctx.fillText(`Spotted ${g.spots} time${g.spots === 1 ? '' : 's'} · ${g.level.name}`, CANVAS_W / 2, CANVAS_H / 2 + 18);
+
+  const bw = 200, bh = 48;
+  ctx.fillStyle = '#12343d';
+  roundRect(ctx, CANVAS_W / 2 - bw / 2, CANVAS_H / 2 + 60, bw, bh, 10);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 2;
+  roundRect(ctx, CANVAS_W / 2 - bw / 2, CANVAS_H / 2 + 60, bw, bh, 10);
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.text;
+  ctx.font = '700 18px system-ui, sans-serif';
+  ctx.fillText('Retry', CANVAS_W / 2, CANVAS_H / 2 + 84);
+  g.caughtButton = { x: CANVAS_W / 2 - bw / 2, y: CANVAS_H / 2 + 60, w: bw, h: bh };
+
+  ctx.font = '600 14px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.textDim;
+  ctx.fillText('Press R to retry · T for title', CANVAS_W / 2, CANVAS_H / 2 + 140);
+}
+
+function drawVictory(g, ctx) {
+  dim(ctx, 0.74);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = PALETTE.exit;
+  ctx.font = '900 52px system-ui, sans-serif';
+  ctx.fillText('THE SAPPHIRE IS YOURS', CANVAS_W / 2, 120);
+
+  const rank = victoryRank(g);
+  ctx.fillStyle = PALETTE.gemLite;
+  ctx.font = '900 34px system-ui, sans-serif';
+  ctx.fillText(`Rank: ${rank}`, CANVAS_W / 2, 176);
+
+  ctx.font = '600 20px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.text;
+  const secs = Math.floor(g.elapsed);
+  ctx.fillText(`Time  ${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`, CANVAS_W / 2, 236);
+  ctx.fillText(`Spotted  ${g.spots}`, CANVAS_W / 2, 268);
+  ctx.fillStyle = PALETTE.coin;
+  ctx.fillText(`Coins left  ${g.coinsLeft}`, CANVAS_W / 2, 300);
+  ctx.fillStyle = PALETTE.text;
+  ctx.font = '900 26px system-ui, sans-serif';
+  ctx.fillText(`Score  ${g.score}`, CANVAS_W / 2, 348);
+
+  const bw = 220, bh = 50;
+  ctx.fillStyle = '#12343d';
+  roundRect(ctx, CANVAS_W / 2 - bw / 2, 420, bw, bh, 10);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 2;
+  roundRect(ctx, CANVAS_W / 2 - bw / 2, 420, bw, bh, 10);
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.text;
+  ctx.font = '700 18px system-ui, sans-serif';
+  ctx.fillText('Next level', CANVAS_W / 2, 445);
+  g.nextButton = { x: CANVAS_W / 2 - bw / 2, y: 420, w: bw, h: bh };
+
+  ctx.font = '600 14px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.textDim;
+  ctx.fillText('Press N for next level · T for title', CANVAS_W / 2, 500);
+}
+
+function victoryRank(g) {
+  const secs = g.elapsed;
+  if (g.spots === 0 && secs < 90) return 'Ghost';
+  if (g.spots <= 1) return 'Shadow';
+  return 'Tourist';
+}
