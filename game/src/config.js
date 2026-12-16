@@ -40,11 +40,15 @@ export const PALETTE = {
   guardCap: '#0c2340',
   guardLite: '#35608e',
   guardSkin: '#e0b185',
-  cone: 'rgba(255,186,64,0.30)',
-  coneEdge: 'rgba(255,186,64,0.55)',
-  coneHot: 'rgba(255,72,44,0.46)',
-  cameraCone: 'rgba(96,152,255,0.30)',
-  cameraConeEdge: 'rgba(120,170,255,0.6)',
+  // Guard vision cones: amber at rest, shading orange then red as detection
+  // fills. Kept as RGB triples so the renderer can lerp the ramp smoothly.
+  coneAmber: [255, 196, 54],
+  coneOrange: [255, 132, 20],
+  coneRed: [255, 60, 22],
+  coneAlpha: 0.40,
+  coneEdgeAlpha: 1,
+  cameraCone: 'rgba(90,155,255,0.46)',
+  cameraConeEdge: 'rgba(120,170,255,0.95)',
   gem: '#5fb4ff',
   gemLite: '#bfe3ff',
   gemDark: '#2f6fc0',
@@ -74,8 +78,8 @@ export const PLAYER = {
 };
 
 export const DETECT = {
-  guardRange: 250,
-  guardFovDeg: 68,
+  guardRange: 300,
+  guardFovDeg: 80,
   rateBase: 55,
   rateCrouch: 26,
   rateSprint: 88,
@@ -96,7 +100,7 @@ export const GUARD = {
 };
 
 export const CAMERA = {
-  range: 300,
+  range: 340,
   fovDeg: 34,
   sweepDeg: 90,
   sweepSpeed: 22,

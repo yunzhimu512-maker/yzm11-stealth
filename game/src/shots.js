@@ -52,8 +52,14 @@ export function runShot(game, shot) {
     return;
   }
   if (shot === 'stealth') {
-    // Mid-level: burglar tucked behind cover, guards patrolling with cones.
-    pose(game, 1, { playerX: 640, playerY: 470, detection: 22, crouching: true, time: 3 });
+    // Mid-level: the burglar crouched in shadow, one nearby guard starting to
+    // notice them (orange cone), the rest patrolling amber.
+    pose(game, 1, { playerX: 640, playerY: 470, detection: 60, crouching: true, time: 3 });
+    game.guards[3].detect = 60;
+    game.guards[3].mode = 'investigate';
+    game.guards[3].investigateX = 640;
+    game.guards[3].investigateY = 470;
+    game.guards[3].facing = -Math.PI / 2;
     game.state = STATE.PLAY;
     game.status = 'Rotunda — stay in the shadow';
     return;

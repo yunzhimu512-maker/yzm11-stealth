@@ -9,6 +9,20 @@ import { STATE } from './game.js';
 let uiFont = '700 15px "Segoe UI", system-ui, sans-serif';
 let titleFont = '900 60px "Segoe UI", system-ui, sans-serif';
 
+// Amber -> orange -> red ramp for the guard vision cones, driven by each
+// guard's detection fill (0..1). Returns [r, g, b].
+function coneColor(fill) {
+  const t = Math.max(0, Math.min(1, fill));
+  const a = PALETTE.coneAmber, o = PALETTE.coneOrange, r = PALETTE.coneRed;
+  const lerp = (p, q, k) => Math.round(p + (q - p) * k);
+  if (t < 0.5) return [lerp(a[0], o[0], t / 0.5), lerp(a[1], o[1], t / 0.5), lerp(a[2], o[2], t / 0.5)];
+  const k = (t - 0.5) / 0.5;
+  return [lerp(o[0], r[0], k), lerp(o[1], r[1], k), lerp(o[2], r[2], k)];
+}
+function rgba(rgb, alpha) {
+  return 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + alpha + ')';
+}
+
 export function render(g, ctx) {
   ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
   drawBackground(g, ctx);
@@ -361,6 +375,44 @@ function drawGuards(g, ctx) {
   for (const grd of g.guards) {
     drawGuardFigure(ctx, grd.x, grd.y, grd.facing, grd.detect, grd.mode);
   }
+  drawNearestGuardMeter(g, ctx);
+}
+
+// A small detection meter floating above the guard closest to the burglar,
+// mirroring the HUD meter so the threat reads right where it happens.
+function drawNearestGuardMeter(g, ctx) {
+  const p = g.player;
+  let nearest = null;
+  let best = Infinity;
+  for (const grd of g.guards) {
+    const d = Math.hypot(grd.x - p.x, grd.y - p.y);
+    if (d < best) { best = d; nearest = grd; }
+  }
+  if (!nearest) return;
+  const w = 44, h = 6;
+  const fy = nearest.y - GUARD.radius - 20;
+  const fill = Math.min(1, nearest.detect / DETECT.catchAt);
+  const rgb = coneColor(fill);
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  roundRect(ctx, nearest.x - w / 2 - 4, fy - 4, w + 8, h + 8, 4);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  roundRect(ctx, nearest.x - w / 2, fy, w, h, 3);
+  ctx.fill();
+  if (fill > 0.01) {
+    ctx.fillStyle = rgba(rgb, 1);
+    roundRect(ctx, nearest.x - w / 2, fy, w * fill, h, 3);
+    ctx.fill();
+  }
+  ctx.strokeStyle = rgba(rgb, 0.9);
+  ctx.lineWidth = 1;
+  roundRect(ctx, nearest.x - w / 2, fy, w, h, 3);
+  ctx.stroke();
+  // A small eye dot above the meter, coloured by the same ramp.
+  ctx.fillStyle = rgba(rgb, 1);
+  ctx.beginPath();
+  ctx.arc(nearest.x, fy - 8, 2.4, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 // A full guard figure: navy uniform, a peaked cap, a skin-tone head, and a
@@ -425,33 +477,32 @@ function drawGuardFigure(ctx, x, y, facing, detect, mode) {
 }
 
 function drawVisionCone(g, ctx, grd) {
-  const hot = grd.detect > 1;
+  const fill = Math.min(1, grd.detect / DETECT.catchAt);
+  const rgb = coneColor(fill);
   const range = DETECT.guardRange;
   const half = (DETECT.guardFovDeg * Math.PI) / 360;
   const a = grd.facing;
-  const grad = ctx.createRadialGradient(grd.x, grd.y, 0, grd.x, grd.y, range);
-  if (hot) {
-    grad.addColorStop(0, PALETTE.coneHot);
-    grad.addColorStop(1, 'rgba(255,72,44,0)');
-  } else {
-    grad.addColorStop(0, PALETTE.cone);
-    grad.addColorStop(1, 'rgba(255,186,64,0)');
-  }
-  ctx.fillStyle = grad;
+
+  // Large, bright translucent wedge. A flat fill with a crisp edge is the
+  // classic stealth-cone look: it reads at a glance and compresses cleanly.
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = rgba(rgb, PALETTE.coneAlpha);
   ctx.beginPath();
   ctx.moveTo(grd.x, grd.y);
   ctx.arc(grd.x, grd.y, range, a - half, a + half);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = hot ? PALETTE.danger : PALETTE.coneEdge;
-  ctx.lineWidth = 1.5;
+  ctx.restore();
+
+  // A clear, solid edge around the whole wedge so the boundary reads instantly.
+  ctx.strokeStyle = rgba(rgb, PALETTE.coneEdgeAlpha);
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
   ctx.beginPath();
   ctx.moveTo(grd.x, grd.y);
-  ctx.lineTo(grd.x + Math.cos(a - half) * range, grd.y + Math.sin(a - half) * range);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(grd.x, grd.y);
-  ctx.lineTo(grd.x + Math.cos(a + half) * range, grd.y + Math.sin(a + half) * range);
+  ctx.arc(grd.x, grd.y, range, a - half, a + half);
+  ctx.closePath();
   ctx.stroke();
 }
 
@@ -459,24 +510,22 @@ function drawCameras(g, ctx) {
   for (const c of g.cameras) {
     const half = (CAMERA.fovDeg * Math.PI) / 360;
     const range = CAMERA.range;
-    const grad = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, range);
-    grad.addColorStop(0, PALETTE.cameraCone);
-    grad.addColorStop(1, 'rgba(96,152,255,0)');
-    ctx.fillStyle = grad;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(96,160,255,0.42)';
     ctx.beginPath();
     ctx.moveTo(c.x, c.y);
     ctx.arc(c.x, c.y, range, c.angle - half, c.angle + half);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
     ctx.strokeStyle = PALETTE.cameraConeEdge;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
     ctx.beginPath();
     ctx.moveTo(c.x, c.y);
-    ctx.lineTo(c.x + Math.cos(c.angle - half) * range, c.y + Math.sin(c.angle - half) * range);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(c.x, c.y);
-    ctx.lineTo(c.x + Math.cos(c.angle + half) * range, c.y + Math.sin(c.angle + half) * range);
+    ctx.arc(c.x, c.y, range, c.angle - half, c.angle + half);
+    ctx.closePath();
     ctx.stroke();
     // The camera body.
     ctx.fillStyle = '#0c1b20';
@@ -711,15 +760,19 @@ function drawLevelScene(ctx, lvl) {
     const half = (CAMERA.fovDeg * Math.PI) / 360;
     const range = CAMERA.range;
     const angle = c.base + (c.sweep / 2) * (Math.PI / 180) * 0.6;
-    const grad = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, range);
-    grad.addColorStop(0, PALETTE.cameraCone);
-    grad.addColorStop(1, 'rgba(96,152,255,0)');
-    ctx.fillStyle = grad;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(96,160,255,0.42)';
     ctx.beginPath();
     ctx.moveTo(c.x, c.y);
     ctx.arc(c.x, c.y, range, angle - half, angle + half);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = PALETTE.cameraConeEdge;
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
     ctx.fillStyle = '#0c1b20';
     ctx.beginPath(); ctx.arc(c.x, c.y, 8, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = PALETTE.cameraConeEdge;
@@ -743,17 +796,26 @@ function drawLevelScene(ctx, lvl) {
 }
 
 function drawVisionConeSimple(ctx, grd) {
+  const rgb = coneColor(0);
   const range = DETECT.guardRange;
   const half = (DETECT.guardFovDeg * Math.PI) / 360;
-  const grad = ctx.createRadialGradient(grd.x, grd.y, 0, grd.x, grd.y, range);
-  grad.addColorStop(0, PALETTE.cone);
-  grad.addColorStop(1, 'rgba(255,186,64,0)');
-  ctx.fillStyle = grad;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = rgba(rgb, PALETTE.coneAlpha);
   ctx.beginPath();
   ctx.moveTo(grd.x, grd.y);
   ctx.arc(grd.x, grd.y, range, grd.facing - half, grd.facing + half);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = rgba(rgb, PALETTE.coneEdgeAlpha);
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(grd.x, grd.y);
+  ctx.arc(grd.x, grd.y, range, grd.facing - half, grd.facing + half);
+  ctx.closePath();
+  ctx.stroke();
 }
 
 function drawPause(ctx) {
