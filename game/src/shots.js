@@ -30,12 +30,15 @@ function pose(game, levelIndex, opts = {}) {
     x: opts.playerX || 420, y: opts.playerY || 400,
     dir: 1, moving: false, sprinting: opts.sprinting || false, crouching: opts.crouching || false,
   };
+  const px = opts.playerX || 420, py = opts.playerY || 400;
   game.guards = game.level.guards.map((gg, i) => ({
-    x: gg.x, y: gg.y, facing: opts.guardFacing || (i * Math.PI / 2),
+    x: gg.x, y: gg.y,
+    facing: opts.guardFacing || (opts.alarm ? Math.atan2(py - gg.y, px - gg.x) : (i * Math.PI / 2)),
     wp: 0, pause: 0, path: gg.path, pauseBase: 1.2,
     mode: opts.alarm ? (i === 0 ? 'chase' : 'investigate') : 'patrol',
-    detect: opts.alarm && i === 0 ? 100 : (opts.detect || 0),
+    detect: opts.alarm ? (i === 0 ? 100 : 72) : (opts.detect || 0),
     lastKnown: opts.alarm ? { x: opts.playerX || 420, y: opts.playerY || 400 } : null,
+    investigateX: opts.playerX || 420, investigateY: opts.playerY || 400,
     alert: opts.alarm ? 3 : 0,
   }));
   game.cameras = game.level.cameras.map((c, i) => ({

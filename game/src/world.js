@@ -123,7 +123,7 @@ function gallery(rng) {
       rect(560, 200, 170, 130, 'moon'), rect(600, 540, 120, 90, 'moon'),
     ],
     carpets: [
-      carpet(560, 40, 160, 130), carpet(120, 250, 140, 80), carpet(1020, 250, 140, 80),
+      carpet(590, 40, 100, 282), carpet(120, 250, 140, 80), carpet(1020, 250, 140, 80),
     ],
     guards: [
       { x: 350, y: 250, path: [[240, 180], [240, 430], [520, 430], [520, 180]], pause: 1.4 },
@@ -172,7 +172,7 @@ function rotunda(rng) {
       rect(560, 300, 160, 120, 'moon'),
     ],
     carpets: [
-      carpet(560, 80, 160, 130), carpet(560, 520, 160, 110),
+      carpet(604, 178, 72, 422),
       carpet(180, 300, 130, 80), carpet(970, 300, 130, 80),
     ],
     guards: [
@@ -222,7 +222,7 @@ function vault(rng) {
       rect(560, 300, 160, 120, 'moon'),
     ],
     carpets: [
-      carpet(560, 40, 160, 150), carpet(60, 40, 150, 90), carpet(1070, 40, 150, 90),
+      carpet(560, 40, 160, 150), carpet(598, 282, 84, 360), carpet(60, 40, 150, 90), carpet(1070, 40, 150, 90),
       carpet(90, 560, 150, 90), carpet(1040, 560, 150, 90),
     ],
     guards: [
@@ -256,10 +256,10 @@ export function buildLevel(index, seed = 1) {
   level.index = index;
   // Give each display case a cycled artefact so neighbours do not all show the
   // same vase; pure decoration, no gameplay.
-  const cycle = ['vase', 'chalice', 'crown'];
+  const cycle = ['vase', 'chalice', 'crown', 'gem'];
   let ci = 0;
   for (const b of level.blockers) {
-    if (b.kind === 'case') { b.artefact = cycle[ci % 3]; ci++; }
+    if (b.kind === 'case') { b.artefact = cycle[ci % cycle.length]; ci++; }
   }
   return level;
 }

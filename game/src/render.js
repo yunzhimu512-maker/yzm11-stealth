@@ -72,9 +72,9 @@ function drawMoonPool(ctx, z) {
   const cx = z.x + z.w / 2, cy = z.y + z.h / 2;
   const rad = Math.max(z.w, z.h) * 0.72;
   const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
-  grad.addColorStop(0, 'rgba(198,228,255,0.34)');
-  grad.addColorStop(0.65, 'rgba(168,208,245,0.18)');
-  grad.addColorStop(1, 'rgba(168,208,245,0.02)');
+  grad.addColorStop(0, 'rgba(205,232,255,0.42)');
+  grad.addColorStop(0.65, 'rgba(170,212,248,0.22)');
+  grad.addColorStop(1, 'rgba(168,208,245,0.04)');
   ctx.fillStyle = grad;
   ctx.fillRect(z.x - 10, z.y - 10, z.w + 20, z.h + 20);
   ctx.strokeStyle = PALETTE.moonLine;
@@ -88,10 +88,14 @@ function drawShadowZone(ctx, z) {
   const cx = z.x + z.w / 2, cy = z.y + z.h / 2;
   const rad = Math.max(z.w, z.h) * 0.78;
   const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
-  grad.addColorStop(0, 'rgba(2,9,18,0.68)');
-  grad.addColorStop(1, 'rgba(2,9,18,0.08)');
+  grad.addColorStop(0, 'rgba(2,8,16,0.86)');
+  grad.addColorStop(0.7, 'rgba(2,8,16,0.74)');
+  grad.addColorStop(1, 'rgba(2,8,16,0.46)');
   ctx.fillStyle = grad;
   ctx.fillRect(z.x - 8, z.y - 8, z.w + 16, z.h + 16);
+  ctx.strokeStyle = 'rgba(4,14,26,0.60)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(z.x, z.y, z.w, z.h);
 }
 
 function drawFloorZones(ctx, lvl) {
@@ -121,11 +125,10 @@ function drawMoonbeams(ctx) {
 function drawLevel(g, ctx) {
   const lvl = g.level;
   drawFloor(ctx, lvl);
+  // Burgundy carpets first, so moonlight pools and shadow zones read on top.
+  for (const c of lvl.carpets || []) drawCarpet(ctx, c);
   drawFloorZones(ctx, lvl);
   drawMoonbeams(ctx);
-
-  // Burgundy carpets.
-  for (const c of lvl.carpets || []) drawCarpet(ctx, c);
 
   // Cover: cases, statues, pillars, plants, walls, pedestal.
   for (const b of lvl.blockers) {
@@ -144,7 +147,7 @@ function drawLevel(g, ctx) {
 
   // The gem, large so the sapphire reads as the goal even in a wide shot.
   const gem = lvl.gem;
-  if (!gem.taken) drawGem(ctx, gem.x, gem.y, 20, g.time);
+  if (!gem.taken) drawGem(ctx, gem.x, gem.y, 22, g.time);
 
   // The exit.
   drawExit(ctx, lvl.exit);
@@ -164,18 +167,34 @@ function drawCarpet(ctx, c) {
   ctx.strokeStyle = PALETTE.carpetInner;
   ctx.lineWidth = 1;
   ctx.strokeRect(c.x + 9, c.y + 9, c.w - 18, c.h - 18);
-  // A diamond medallion in the middle, so the rug reads as woven, not flat.
+  // Woven diamond medallions: one in the middle of a rug, repeated along a
+  // long runner so the carpet leading to the sapphire reads as a path.
   ctx.save();
   ctx.globalAlpha = 0.6;
   ctx.strokeStyle = PALETTE.carpetEdge;
   ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(c.x + c.w / 2, c.y + 10);
-  ctx.lineTo(c.x + c.w - 10, c.y + c.h / 2);
-  ctx.lineTo(c.x + c.w / 2, c.y + c.h - 10);
-  ctx.lineTo(c.x + 10, c.y + c.h / 2);
-  ctx.closePath();
-  ctx.stroke();
+  const diamond = (dx, dy, rx, ry) => {
+    ctx.beginPath();
+    ctx.moveTo(dx, dy - ry);
+    ctx.lineTo(dx + rx, dy);
+    ctx.lineTo(dx, dy + ry);
+    ctx.lineTo(dx - rx, dy);
+    ctx.closePath();
+    ctx.stroke();
+  };
+  if (c.h > c.w * 1.6) {
+    const step = Math.min(74, c.w * 0.9);
+    for (let dy = c.y + 10 + step * 0.5; dy < c.y + c.h - 10; dy += step) {
+      diamond(c.x + c.w / 2, dy, c.w / 2 - 12, step * 0.42);
+    }
+  } else if (c.w > c.h * 1.6) {
+    const step = Math.min(74, c.h * 0.9);
+    for (let dx = c.x + 10 + step * 0.5; dx < c.x + c.w - 10; dx += step) {
+      diamond(dx, c.y + c.h / 2, step * 0.42, c.h / 2 - 12);
+    }
+  } else {
+    diamond(c.x + c.w / 2, c.y + c.h / 2, c.w / 2 - 10, c.h / 2 - 10);
+  }
   ctx.restore();
 }
 
@@ -191,11 +210,14 @@ function drawWall(ctx, b) {
 }
 
 // Which display artefact to show in a case, drawn small and centred: a stone
-// vase, a gold chalice or a crown. Sized by the case so any case can hold one.
+// vase, a gold chalice, a crown or a small gem. Sized by the case so any case
+// can hold one, and drawn behind the glass pane so it reads as the exhibit.
 function drawArtefact(ctx, x, y, kind, s) {
   ctx.save();
   ctx.translate(x, y);
   if (kind === 'vase') {
+    ctx.fillStyle = PALETTE.artefactShade;
+    ctx.fillRect(-s * 0.55, s * 0.72, s * 1.1, s * 0.24);
     ctx.fillStyle = PALETTE.artefact;
     ctx.beginPath();
     ctx.moveTo(-s, -s * 0.4);
@@ -203,18 +225,43 @@ function drawArtefact(ctx, x, y, kind, s) {
     ctx.quadraticCurveTo(s * 0.8, s * 0.5, s, -s * 0.4);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(-s * 0.62, -s * 0.35, s * 0.3, s * 0.9);
     ctx.fillStyle = PALETTE.artefactShade;
     ctx.fillRect(-s * 0.18, -s * 0.4, s * 0.36, s * 0.5);
   } else if (kind === 'chalice') {
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillRect(-s * 0.18, s * 0.4, s * 0.36, s * 0.55);
     ctx.fillStyle = PALETTE.goldLite;
     ctx.beginPath();
     ctx.moveTo(-s * 0.55, -s * 0.6);
-    ctx.quadraticCurveTo(-s * 0.9, s * 0.25, 0, s * 0.55);
+    ctx.quadraticCurveTo(-s * 0.9, s * 0.25, 0, s * 0.5);
     ctx.quadraticCurveTo(s * 0.9, s * 0.25, s * 0.55, -s * 0.6);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.fillRect(-s * 0.3, -s * 0.5, s * 0.18, s * 0.8);
+    ctx.fillStyle = PALETTE.goldDark;
+    ctx.fillRect(-s * 0.5, s * 0.5, s, s * 0.16);
+  } else if (kind === 'gem') {
+    // A small glass gem on a slim plinth, echoing the central sapphire.
     ctx.fillStyle = PALETTE.gold;
-    ctx.fillRect(-s * 0.5, s * 0.55, s, s * 0.28);
+    ctx.fillRect(-s * 0.12, s * 0.5, s * 0.24, s * 0.5);
+    ctx.fillStyle = PALETTE.gemDark;
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 0.85);
+    ctx.lineTo(s * 0.6, -s * 0.1);
+    ctx.lineTo(0, s * 0.55);
+    ctx.lineTo(-s * 0.6, -s * 0.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = PALETTE.gem;
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 0.55);
+    ctx.lineTo(s * 0.32, 0);
+    ctx.lineTo(-s * 0.32, 0);
+    ctx.closePath();
+    ctx.fill();
   } else {
     // Crown.
     ctx.fillStyle = PALETTE.gold;
@@ -234,30 +281,59 @@ function drawArtefact(ctx, x, y, kind, s) {
 
 function drawCase(ctx, b) {
   const g = PALETTE;
-  // Gold frame with a mitred look: dark outer, warm body, bright inner line.
+  // A glass museum case: a dark wood base, a transparent pale-blue glass top
+  // with a diagonal shine streak, and a small artefact inside. Gold trim only
+  // on the edges, so it reads as glass, not a solid gold block.
+  const baseH = Math.max(8, Math.round(b.h * 0.28));
+  const topH = b.h - baseH;
+
+  // Dark wood base with a thin gold rim at the floor and a lit top edge.
+  ctx.fillStyle = g.caseBaseDark;
+  ctx.fillRect(b.x - 2, b.y + topH - 2, b.w + 4, baseH + 4);
+  ctx.fillStyle = g.caseBase;
+  ctx.fillRect(b.x, b.y + topH, b.w, baseH);
   ctx.fillStyle = g.goldDark;
-  ctx.fillRect(b.x, b.y, b.w, b.h);
-  ctx.fillStyle = g.gold;
-  ctx.fillRect(b.x + 4, b.y + 4, b.w - 8, b.h - 8);
-  ctx.fillStyle = g.goldLite;
-  ctx.fillRect(b.x + 4, b.y + 4, b.w - 8, 5);
-  // The glass pane, cooler and translucent.
+  ctx.fillRect(b.x, b.y + topH, b.w, 2);
+  ctx.fillStyle = '#3d2b1a';
+  ctx.fillRect(b.x, b.y + b.h - 4, b.w, 4);
+
+  // The glass top: a pale-blue translucent pane with a fine gold frame.
   ctx.fillStyle = g.glass;
-  ctx.fillRect(b.x + 8, b.y + 12, b.w - 16, b.h - 24);
-  // A diagonal glass highlight sweep.
-  ctx.strokeStyle = g.glassLine;
+  ctx.fillRect(b.x, b.y, b.w, topH);
+  ctx.strokeStyle = g.gold;
   ctx.lineWidth = 2;
+  ctx.strokeRect(b.x, b.y, b.w, topH);
+
+  // The artefact inside, on the wood base, sized to the pane.
+  const kind = b.artefact || 'vase';
+  const s = Math.min(b.w, topH) * 0.38;
+  drawArtefact(ctx, b.x + b.w / 2, b.y + topH - baseH * 0.25, kind, s);
+
+  // A bright diagonal shine streak across the glass, so it reads as glass.
+  ctx.save();
   ctx.beginPath();
-  ctx.moveTo(b.x + 14, b.y + b.h - 20);
-  ctx.lineTo(b.x + b.w - 16, b.y + 16);
-  ctx.stroke();
+  ctx.moveTo(b.x + b.w * 0.18, b.y + topH - 1);
+  ctx.lineTo(b.x + b.w * 0.48, b.y + 1);
+  ctx.lineTo(b.x + b.w * 0.62, b.y + 1);
+  ctx.lineTo(b.x + b.w * 0.30, b.y + topH - 1);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(235,250,255,0.38)';
+  ctx.fill();
+  // A thinner second streak beside it, for a glassy double reflection.
+  ctx.beginPath();
+  ctx.moveTo(b.x + b.w * 0.68, b.y + topH - 1);
+  ctx.lineTo(b.x + b.w * 0.80, b.y + 1);
+  ctx.lineTo(b.x + b.w * 0.86, b.y + 1);
+  ctx.lineTo(b.x + b.w * 0.74, b.y + topH - 1);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(235,250,255,0.20)';
+  ctx.fill();
+  ctx.restore();
+
+  // A faint inner glass edge so the pane has depth against the floor.
   ctx.strokeStyle = g.glassLine;
   ctx.lineWidth = 1;
-  ctx.strokeRect(b.x + 8, b.y + 12, b.w - 16, b.h - 24);
-  // The artefact inside, on a small gold plinth.
-  const kind = b.artefact || 'vase';
-  const s = Math.min(b.w, b.h) * 0.20;
-  drawArtefact(ctx, b.x + b.w / 2, b.y + b.h / 2, kind, s);
+  ctx.strokeRect(b.x + 3, b.y + 3, b.w - 6, topH - 6);
 }
 
 function drawStatue(ctx, b) {
@@ -364,7 +440,9 @@ function drawVaultDoor(ctx, d) {
 }
 
 function drawGem(ctx, x, y, r, t) {
-  const glow = r * 2.6;
+  // A large glowing sapphire on its plinth: light rays, a soft halo, and a
+  // bright faceted stone, so the goal reads in one second even in a wide shot.
+  const glow = r * 3.1;
   const grad = ctx.createRadialGradient(x, y, 2, x, y, glow);
   grad.addColorStop(0, PALETTE.gemGlow);
   grad.addColorStop(1, 'rgba(120,190,255,0)');
@@ -372,6 +450,25 @@ function drawGem(ctx, x, y, r, t) {
   ctx.beginPath();
   ctx.arc(x, y, glow, 0, Math.PI * 2);
   ctx.fill();
+
+  // Rotating light rays behind the stone, so it visibly glints and sparkles.
+  const rayT = t * 0.6;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rayT);
+  ctx.strokeStyle = 'rgba(180,225,255,0.5)';
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 8; i++) {
+    ctx.rotate(Math.PI / 4);
+    ctx.beginPath();
+    ctx.moveTo(r * 0.4, 0);
+    ctx.lineTo(r * 1.7 + Math.sin(t * 5 + i) * 3, 0);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // The faceted stone.
   ctx.fillStyle = PALETTE.gemDark;
   ctx.beginPath();
   ctx.moveTo(x, y - r);
@@ -397,6 +494,7 @@ function drawGem(ctx, x, y, r, t) {
   ctx.lineTo(x - r * 0.3, y - r * 0.1);
   ctx.closePath();
   ctx.fill();
+
   // A rotating four-point sparkle flare, sized to the gem so the sapphire
   // glints from across the room instead of sitting still.
   const tw = 0.55 + 0.45 * Math.sin(t * 3.2);
@@ -405,7 +503,7 @@ function drawGem(ctx, x, y, r, t) {
   ctx.translate(x, y);
   ctx.rotate(t * 0.45);
   ctx.strokeStyle = `rgba(255,255,255,${tw})`;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 2;
   ctx.lineCap = 'round';
   for (let i = 0; i < 4; i++) {
     ctx.rotate(Math.PI / 2);
@@ -416,17 +514,29 @@ function drawGem(ctx, x, y, r, t) {
   }
   ctx.fillStyle = `rgba(255,255,255,${tw})`;
   ctx.beginPath();
-  ctx.arc(fl, 0, 1.6, 0, Math.PI * 2);
+  ctx.arc(fl, 0, 2.2, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
 
 function drawExit(ctx, ex) {
-  // A glowing green EXIT sign: a bright slab with a dark frame, a warm inner
-  // glow that bleeds past the edges, and a large pulsing lamp dot. The word
-  // EXIT stays big and white on top so it reads from across the room.
+  // A glowing green EXIT: a bright slab with a dark frame, a warm inner glow
+  // that bleeds past the edges, a light spill on the floor below, and a large
+  // white EXIT label that reads from across the room.
   const cx = ex.x + ex.w / 2, cy = ex.y + ex.h / 2;
   const pulse = 0.7 + 0.3 * Math.sin(ex.x * 0.05);
+  // Light spill on the floor below the sign, widening as it falls.
+  const spill = ctx.createLinearGradient(0, ex.y + ex.h, 0, ex.y + ex.h + 66);
+  spill.addColorStop(0, `rgba(90,255,150,${0.30 * pulse})`);
+  spill.addColorStop(1, 'rgba(90,255,150,0)');
+  ctx.fillStyle = spill;
+  ctx.beginPath();
+  ctx.moveTo(ex.x + ex.w * 0.22, ex.y + ex.h);
+  ctx.lineTo(ex.x - ex.w * 0.18, ex.y + ex.h + 66);
+  ctx.lineTo(ex.x + ex.w * 1.18, ex.y + ex.h + 66);
+  ctx.lineTo(ex.x + ex.w * 0.78, ex.y + ex.h);
+  ctx.closePath();
+  ctx.fill();
   // Soft outer glow.
   const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, ex.w);
   glow.addColorStop(0, `rgba(90,255,150,${0.42 * pulse})`);
@@ -474,61 +584,87 @@ function drawPlayer(g, ctx) {
   drawBurglarFigure(ctx, p.x, p.y, p.dir, p.crouching, g.gemTaken, g.time);
 }
 
-// A full burglar figure: dark hooded clothes, a cream scarf trailing opposite
-// the facing, arms and a pale face sliver, and a glinting gem above the head
-// while the sapphire is carried. Roughly 32-36px tall so it reads in a shot.
+// A full burglar figure, drawn large enough to read at a glance: a dark hooded
+// figure with a long cream scarf streaming behind, a warm rim light and soft
+// halo that separate it from the teal floor, plus a glinting sapphire above
+// the head while it is carried. About 50px tall; never a plain circle.
 function drawBurglarFigure(ctx, x, y, dir, crouching, carrying, t = 0) {
   ctx.save();
   ctx.translate(x, y);
-  if (crouching) ctx.scale(1, 0.74);
+  if (crouching) ctx.scale(1, 0.80);
   const s = dir >= 0 ? 1 : -1;
-  const r = PLAYER.radius;
-  // Drop shadow so the figure sits on the floor.
-  ctx.fillStyle = 'rgba(0,0,0,0.34)';
+  const r = PLAYER.radius * 1.5;
+  // Soft warm halo behind the silhouette so the burglar pops on any tile.
+  const halo = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.7);
+  halo.addColorStop(0, 'rgba(255,205,135,0.42)');
+  halo.addColorStop(0.65, 'rgba(255,190,110,0.16)');
+  halo.addColorStop(1, 'rgba(255,190,110,0)');
+  ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.ellipse(0, 2, r * 0.98, r * 0.7, 0, 0, Math.PI * 2);
+  ctx.arc(0, 0, r * 1.7, 0, Math.PI * 2);
   ctx.fill();
-  // Trailing scarf (cream) flutters opposite the facing, behind the body.
-  ctx.strokeStyle = PALETTE.scarf;
-  ctx.lineWidth = 5;
-  ctx.lineCap = 'round';
+  // Drop shadow so the figure sits on the floor.
+  ctx.fillStyle = 'rgba(0,0,0,0.42)';
   ctx.beginPath();
-  ctx.moveTo(0, -2);
-  ctx.quadraticCurveTo(-s * 15, -5, -s * 22, -9);
+  ctx.ellipse(0, r * 0.62, r * 1.02, r * 0.40, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Long trailing scarf (bright cream) fluttering opposite the facing.
+  ctx.strokeStyle = PALETTE.scarf;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = r * 0.30;
+  ctx.beginPath();
+  ctx.moveTo(-s * r * 0.1, -r * 0.1);
+  ctx.quadraticCurveTo(-s * r * 1.05, -r * 0.34, -s * r * 1.7, -r * 0.78);
   ctx.stroke();
-  // Torso: dark hooded clothes, with a light rim so it reads against dark floor.
+  ctx.lineWidth = r * 0.20;
+  ctx.beginPath();
+  ctx.moveTo(-s * r * 0.25, -r * 0.15);
+  ctx.quadraticCurveTo(-s * r * 1.15, -r * 0.42, -s * r * 1.9, -r * 0.42);
+  ctx.stroke();
+  // Torso: dark hooded clothes with a crisp warm rim.
   ctx.fillStyle = PALETTE.burglar;
   ctx.beginPath();
-  ctx.ellipse(0, 0, r * 0.95, r * 0.72, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, r * 0.10, r * 0.84, r * 0.76, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = PALETTE.burglarLite;
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = PALETTE.burglarRim;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.10, r * 0.84, r * 0.76, 0, 0, Math.PI * 2);
   ctx.stroke();
   // Shoulders and arms.
   ctx.fillStyle = PALETTE.burglarLite;
   ctx.beginPath();
-  ctx.arc(0, -r * 0.28, r * 0.46, 0, Math.PI * 2);
+  ctx.ellipse(0, -r * 0.16, r * 0.62, r * 0.36, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = PALETTE.burglarShade;
   ctx.beginPath();
-  ctx.arc(s * r * 0.72, r * 0.08, r * 0.34, 0, Math.PI * 2);
-  ctx.arc(-s * r * 0.72, r * 0.08, r * 0.34, 0, Math.PI * 2);
+  ctx.arc(s * r * 0.72, r * 0.22, r * 0.28, 0, Math.PI * 2);
+  ctx.arc(-s * r * 0.72, r * 0.22, r * 0.28, 0, Math.PI * 2);
   ctx.fill();
   // Hooded head with a pale face sliver toward the facing.
   ctx.fillStyle = PALETTE.burglarShade;
   ctx.beginPath();
-  ctx.arc(s * 1.5, -r * 0.42, r * 0.46, 0, Math.PI * 2);
+  ctx.arc(s * r * 0.08, -r * 0.46, r * 0.46, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#e8d7b8';
+  ctx.strokeStyle = PALETTE.burglarRim;
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(s * 3, -r * 0.46, r * 0.2, 0, Math.PI * 2);
-  ctx.fill();
-  // Cream scarf band across the neck.
-  ctx.strokeStyle = PALETTE.scarf;
-  ctx.lineWidth = 3.5;
-  ctx.beginPath();
-  ctx.arc(0, -r * 0.14, r * 0.52, -0.5, Math.PI + 0.5);
+  ctx.arc(s * r * 0.08, -r * 0.46, r * 0.46, Math.PI * 0.85, Math.PI * 1.85);
   ctx.stroke();
+  ctx.fillStyle = '#f0dfc2';
+  ctx.beginPath();
+  ctx.arc(s * r * 0.32, -r * 0.48, r * 0.20, 0, Math.PI * 2);
+  ctx.fill();
+  // Cream scarf wrapped round the neck, brighter so it reads as the signature.
+  ctx.strokeStyle = PALETTE.scarf;
+  ctx.lineWidth = r * 0.24;
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.12, r * 0.58, 0.12, Math.PI - 0.12);
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(-s * r * 0.42, -r * 0.10, r * 0.16, 0, Math.PI * 2);
+  ctx.fill();
   // A glinting gem above the head while the sapphire is carried.
   if (carrying) drawCarriedGemSparkle(ctx, 0, -r * 1.5, t);
   ctx.restore();
@@ -570,8 +706,9 @@ function drawGuards(g, ctx) {
   drawNearestGuardMeter(g, ctx);
 }
 
-// A small detection meter floating above the guard closest to the burglar,
-// mirroring the HUD meter so the threat reads right where it happens.
+// A large detection meter floating above the guard closest to the burglar,
+// mirroring the HUD meter so the threat reads right where it happens. Sized to
+// stay legible in a screenshot.
 function drawNearestGuardMeter(g, ctx) {
   const p = g.player;
   let nearest = null;
@@ -581,88 +718,180 @@ function drawNearestGuardMeter(g, ctx) {
     if (d < best) { best = d; nearest = grd; }
   }
   if (!nearest) return;
-  const w = 44, h = 6;
-  const fy = nearest.y - GUARD.radius - 20;
+  const w = 86, h = 13;
+  const fy = Math.max(108, nearest.y - GUARD.radius * 1.5 * 1.72 - 22);
   const fill = Math.min(1, nearest.detect / DETECT.catchAt);
   const rgb = coneColor(fill);
-  ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  roundRect(ctx, nearest.x - w / 2 - 4, fy - 4, w + 8, h + 8, 4);
+  // Dark pill behind the bar so it stands off the busy floor.
+  ctx.fillStyle = 'rgba(3,10,15,0.78)';
+  roundRect(ctx, nearest.x - w / 2 - 6, fy - 6, w + 12, h + 12, 7);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';
-  roundRect(ctx, nearest.x - w / 2, fy, w, h, 3);
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 1;
+  roundRect(ctx, nearest.x - w / 2 - 6, fy - 6, w + 12, h + 12, 7);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  roundRect(ctx, nearest.x - w / 2, fy, w, h, 5);
   ctx.fill();
   if (fill > 0.01) {
     ctx.fillStyle = rgba(rgb, 1);
-    roundRect(ctx, nearest.x - w / 2, fy, w * fill, h, 3);
+    roundRect(ctx, nearest.x - w / 2, fy, w * fill, h, 5);
     ctx.fill();
   }
-  ctx.strokeStyle = rgba(rgb, 0.9);
-  ctx.lineWidth = 1;
-  roundRect(ctx, nearest.x - w / 2, fy, w, h, 3);
+  ctx.strokeStyle = rgba(rgb, 1);
+  ctx.lineWidth = 2.5;
+  roundRect(ctx, nearest.x - w / 2, fy, w, h, 5);
   ctx.stroke();
-  // A small eye dot above the meter, coloured by the same ramp.
-  ctx.fillStyle = rgba(rgb, 1);
-  ctx.beginPath();
-  ctx.arc(nearest.x, fy - 8, 2.4, 0, Math.PI * 2);
-  ctx.fill();
+  // An eye badge above the meter: white sclera with a dark pupil when calm,
+  // a bright alert "!" when the guard is noticing or chasing the burglar.
+  const ey = fy - 14;
+  if (fill > 0.45) {
+    ctx.fillStyle = 'rgba(3,10,15,0.9)';
+    ctx.beginPath();
+    ctx.arc(nearest.x, ey, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = rgba(rgb, 1);
+    ctx.beginPath();
+    ctx.arc(nearest.x, ey, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#08141a';
+    ctx.font = '900 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('!', nearest.x, ey + 1);
+  } else {
+    ctx.fillStyle = 'rgba(3,10,15,0.9)';
+    ctx.beginPath();
+    ctx.ellipse(nearest.x, ey, 10, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(nearest.x, ey, 7.5, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = rgba(rgb, 1);
+    ctx.beginPath();
+    ctx.arc(nearest.x, ey, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
-// A full guard figure: navy uniform, a peaked cap, a skin-tone head, and a
-// white exclamation/eye marker the moment the guard is alerted or chasing.
-// Roughly 34px tall so it reads in a shot; never a plain circle.
+// A full guard figure, drawn large and upright so it can never be mistaken for
+// the smaller hooded burglar: a broad navy uniform with brass buttons, a
+// skin-tone head under a peaked cap, a torch held out toward the facing with a
+// bright beam origin, and a white exclamation marker once alerted or chasing.
+// About 50px tall; never a plain circle.
 function drawGuardFigure(ctx, x, y, facing, detect, mode) {
   const hot = detect > 1;
   const chasing = mode === 'chase';
   ctx.save();
   ctx.translate(x, y);
-  const r = GUARD.radius;
-  // Drop shadow.
-  ctx.fillStyle = 'rgba(0,0,0,0.34)';
+  const r = GUARD.radius * 1.5;
+  const fx = Math.cos(facing), fy = Math.sin(facing);
+  const side = fx >= 0 ? 1 : -1;
+  // Torch position, held out in the facing direction from the torso.
+  const tx = fx * r * 0.86, ty = r * 0.16 + fy * r * 0.70;
+
+  // A short bright beam burst at the torch, the visible origin of the cone.
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const beam = ctx.createRadialGradient(tx, ty, 2, tx, ty, r * 2.5);
+  beam.addColorStop(0, 'rgba(255,247,196,0.92)');
+  beam.addColorStop(0.42, 'rgba(255,232,150,0.36)');
+  beam.addColorStop(1, 'rgba(255,232,150,0)');
+  ctx.fillStyle = beam;
   ctx.beginPath();
-  ctx.ellipse(0, 2, r * 0.98, r * 0.7, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Shoulders.
-  ctx.fillStyle = PALETTE.guardLite;
-  ctx.beginPath();
-  ctx.ellipse(0, -r * 0.18, r * 0.95, r * 0.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Torso in the navy uniform.
-  ctx.fillStyle = PALETTE.guard;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, r * 0.78, r * 0.66, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = PALETTE.guardDark;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  // Skin-tone head, kept large and mostly clear of the cap so the face reads.
-  ctx.fillStyle = PALETTE.guardSkin;
-  ctx.beginPath();
-  ctx.arc(0, -r * 0.48, r * 0.46, 0, Math.PI * 2);
-  ctx.fill();
-  // Peaked cap, a small crown sitting on top of the head.
-  ctx.fillStyle = PALETTE.guardCap;
-  ctx.beginPath();
-  ctx.arc(0, -r * 0.72, r * 0.34, Math.PI, Math.PI * 2);
+  ctx.moveTo(tx, ty);
+  ctx.arc(tx, ty, r * 2.5, facing - 0.25, facing + 0.25);
   ctx.closePath();
   ctx.fill();
-  ctx.fillRect(-r * 0.40, -r * 0.80, r * 0.80, r * 0.15);
-  // A small brass badge.
+  ctx.restore();
+
+  // Drop shadow.
+  ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.72, r * 1.02, r * 0.40, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Arms behind the torso, wider than the burglar's.
+  ctx.fillStyle = PALETTE.guardDark;
+  ctx.beginPath();
+  ctx.arc(-r * 0.76, r * 0.20, r * 0.28, 0, Math.PI * 2);
+  ctx.arc(r * 0.76, r * 0.20, r * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Broad navy shoulders and torso with a dark outline.
+  ctx.fillStyle = PALETTE.guardLite;
+  ctx.beginPath();
+  ctx.ellipse(0, -r * 0.04, r * 0.88, r * 0.44, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.guard;
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.24, r * 0.78, r * 0.66, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.guardDark;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // Brass buttons down the uniform front.
   ctx.fillStyle = PALETTE.gold;
   ctx.beginPath();
-  ctx.arc(0, -r * 0.66, 1.6, 0, Math.PI * 2);
+  ctx.arc(0, r * 0.02, r * 0.09, 0, Math.PI * 2);
+  ctx.arc(0, r * 0.36, r * 0.09, 0, Math.PI * 2);
   ctx.fill();
-  // Alert marker: a white exclamation above the head when alerted or chasing.
+
+  // Skin-tone head, clear of the cap so the face reads.
+  ctx.fillStyle = PALETTE.guardSkin;
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.50, r * 0.44, 0, Math.PI * 2);
+  ctx.fill();
+  // Peaked cap: a dark crown and a forward brim toward the facing.
+  ctx.fillStyle = PALETTE.guardCap;
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.56, r * 0.48, Math.PI, Math.PI * 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(-r * 0.46, -r * 0.60, r * 0.92, r * 0.13);
+  ctx.beginPath();
+  ctx.ellipse(side * r * 0.48, -r * 0.54, r * 0.34, r * 0.11, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // A small brass badge on the cap.
+  ctx.fillStyle = PALETTE.gold;
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.66, r * 0.10, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Flashlight barrel and pale lens, drawn where the hand holds it out.
+  ctx.save();
+  ctx.translate(tx, ty);
+  ctx.rotate(facing);
+  ctx.fillStyle = '#0a1218';
+  ctx.fillRect(-r * 0.36, -r * 0.13, r * 0.60, r * 0.26);
+  ctx.fillStyle = '#fff2a8';
+  ctx.fillRect(r * 0.16, -r * 0.15, r * 0.16, r * 0.30);
+  ctx.restore();
+
+  // Alert marker: a big white exclamation with a dark outline above the head.
   if (chasing || hot) {
-    ctx.strokeStyle = '#ffffff';
-    ctx.fillStyle = '#ffffff';
-    ctx.lineWidth = 2.4;
+    const my = -r * 1.72;
     ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(4,13,18,0.85)';
+    ctx.lineWidth = 7.5;
     ctx.beginPath();
-    ctx.moveTo(0, -r * 1.45);
-    ctx.lineTo(0, -r * 1.05);
+    ctx.moveTo(0, my);
+    ctx.lineTo(0, my + r * 0.52);
     ctx.stroke();
+    ctx.fillStyle = 'rgba(4,13,18,0.85)';
     ctx.beginPath();
-    ctx.arc(0, -r * 0.94, 2.1, 0, Math.PI * 2);
+    ctx.arc(0, my + r * 0.78, 5.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, my);
+    ctx.lineTo(0, my + r * 0.52);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, my + r * 0.78, 3.4, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -675,11 +904,19 @@ function drawVisionCone(g, ctx, grd) {
   const half = (DETECT.guardFovDeg * Math.PI) / 360;
   const a = grd.facing;
 
-  // Large, bright translucent wedge. A flat fill with a crisp edge is the
-  // classic stealth-cone look: it reads at a glance and compresses cleanly.
+  // A large, soft-edged translucent amber wedge: a bright core near the guard
+  // fading toward the rim, drawn additively so it glows against the dark teal
+  // floor instead of darkening into it. It turns orange then red as detection
+  // fills, so who can see where reads at a glance.
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  ctx.fillStyle = rgba(rgb, PALETTE.coneAlpha);
+  ctx.shadowColor = rgba(rgb, 0.65);
+  ctx.shadowBlur = 16;
+  const grad = ctx.createRadialGradient(grd.x, grd.y, 6, grd.x, grd.y, range);
+  grad.addColorStop(0, rgba(rgb, 0.92));
+  grad.addColorStop(0.45, rgba(rgb, PALETTE.coneAlpha));
+  grad.addColorStop(1, rgba(rgb, 0.12));
+  ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.moveTo(grd.x, grd.y);
   ctx.arc(grd.x, grd.y, range, a - half, a + half);
@@ -762,38 +999,78 @@ function drawNoiseRings(g, ctx) {
 
 // ---- HUD ----
 
+// The alert state in words, big and readable at a glance: UNSEEN when no one
+// has noticed, SUSPICIOUS once a guard or camera starts to fill the meter, and
+// SPOTTED when the alarm is up.
+function alertState(g) {
+  if (g.alarm) return 'SPOTTED';
+  if (g.detection > 45) return 'SUSPICIOUS';
+  return 'UNSEEN';
+}
+function alertColor(g) {
+  if (g.alarm) return PALETTE.danger;
+  if (g.detection > 45) return '#ffb45e';
+  return PALETTE.exit;
+}
+
 function drawHUD(g, ctx) {
   const pad = 20;
   ctx.textBaseline = 'middle';
+
+  // A clean dark top bar so the HUD text reads against any part of the level.
+  ctx.fillStyle = 'rgba(4,13,18,0.74)';
+  ctx.fillRect(0, 0, CANVAS_W, 96);
 
   // Top-left: the objective, big and readable at a glance.
   ctx.textAlign = 'left';
   ctx.font = '900 30px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = PALETTE.text;
-  ctx.fillText(g.gemTaken ? 'REACH THE EXIT UNSEEN' : 'STEAL THE STAR SAPPHIRE', pad, 30);
+  ctx.fillText(g.gemTaken ? 'REACH THE EXIT UNSEEN' : 'STEAL THE STAR SAPPHIRE', pad, 32);
   ctx.font = '600 18px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.textDim;
-  ctx.fillText(`${g.level.name} — ${g.status}`, pad, 58);
+  ctx.fillText(`${g.level.name} — ${g.status}`, pad, 62);
 
-  // Top-right: level name, coins and timer, each on its own larger line.
+  // Top-centre: the detection/alert state in words, large and coloured.
+  ctx.textAlign = 'center';
+  ctx.font = '900 26px system-ui, sans-serif';
+  ctx.fillStyle = alertColor(g);
+  ctx.fillText(alertState(g), CANVAS_W / 2, 30);
+  // A small eye dot beside the word, echoing the guard meter.
+  ctx.fillStyle = alertColor(g);
+  ctx.beginPath();
+  ctx.arc(CANVAS_W / 2 - 86, 30, 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Top-right: level name, sapphire status, coins and timer.
   ctx.textAlign = 'right';
-  ctx.font = '900 24px system-ui, sans-serif';
+  ctx.font = '900 22px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.text;
-  ctx.fillText(`${g.level.name.toUpperCase()}`, CANVAS_W - pad, 26);
-  ctx.font = '700 22px system-ui, sans-serif';
+  ctx.fillText(`${g.level.name.toUpperCase()}`, CANVAS_W - pad, 24);
+  // Sapphire status icon: a filled blue gem when carried, a hollow outline when not.
+  const ix = CANVAS_W - pad - 108, iy = 47;
+  if (g.gemTaken) {
+    drawMiniGem(ctx, ix, iy, 8, PALETTE.gem, PALETTE.gemLite);
+  } else {
+    drawMiniGem(ctx, ix, iy, 8, 'rgba(120,180,255,0.35)', 'rgba(120,180,255,0.7)');
+  }
+  ctx.font = '700 20px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.coin;
-  ctx.fillText(`Coins ${g.coinsLeft}`, CANVAS_W - pad, 54);
-  ctx.font = '700 24px system-ui, sans-serif';
+  ctx.fillText(`Coins ${g.coinsLeft}`, CANVAS_W - pad, 48);
+  ctx.font = '700 20px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.textDim;
   const secs = Math.floor(g.elapsed);
-  ctx.fillText(`${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`, CANVAS_W - pad, 84);
+  ctx.fillText(`${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`, CANVAS_W - pad, 74);
 
-  // Detection meter, bottom-centre.
-  const mw = 320, mh = 18;
-  const mx = CANVAS_W / 2 - mw / 2, my = CANVAS_H - 56;
-  ctx.fillStyle = 'rgba(0,0,0,0.5)';
-  roundRect(ctx, mx - 10, my - 10, mw + 20, mh + 20, 9);
+  // Detection meter, bottom-centre, with a big readable label above the bar.
+  const mw = 380, mh = 18;
+  const mx = CANVAS_W / 2 - mw / 2, my = CANVAS_H - 58;
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  roundRect(ctx, mx - 10, my - 9, mw + 20, mh + 18, 9);
   ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.font = '800 18px system-ui, sans-serif';
+  ctx.fillStyle = g.alarm ? PALETTE.danger : PALETTE.text;
+  ctx.fillText(g.alarm ? 'ALARM — BREAK LINE OF SIGHT' : 'DETECTION', CANVAS_W / 2, my - 22);
   ctx.fillStyle = PALETTE.meterTrack;
   roundRect(ctx, mx, my, mw, mh, 9);
   ctx.fill();
@@ -801,15 +1078,15 @@ function drawHUD(g, ctx) {
   const col = g.alarm ? PALETTE.danger : (fill > 0.6 ? '#ffb45e' : PALETTE.meter);
   ctx.fillStyle = col;
   if (fill > 0.01) { roundRect(ctx, mx, my, mw * fill, mh, 9); ctx.fill(); }
-  ctx.textAlign = 'center';
-  ctx.font = '700 14px system-ui, sans-serif';
-  ctx.fillStyle = '#0a1a20';
-  ctx.fillText(g.alarm ? 'ALARM — BREAK LINE OF SIGHT' : 'DETECTION', CANVAS_W / 2, my + mh / 2 + 0.5);
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, mx, my, mw, mh, 9);
+  ctx.stroke();
 
-  // Bottom hint bar, larger.
-  ctx.font = '600 15px system-ui, sans-serif';
+  // Bottom hint bar.
+  ctx.font = '600 16px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.textDim;
-  ctx.fillText('WASD move · Shift sprint · C crouch · Space coin · E interact · P pause · M mute', CANVAS_W / 2, CANVAS_H - 18);
+  ctx.fillText('WASD move · Shift sprint · C crouch · Space coin · E interact · P pause · M mute', CANVAS_W / 2, CANVAS_H - 13);
 
   // Alarm edge pulse.
   if (g.alarm) {
@@ -833,10 +1110,32 @@ function drawHUD(g, ctx) {
     ctx.arc(p.x, p.y, PLAYER.radius + 10, -Math.PI / 2 + prog * Math.PI * 2, -Math.PI / 2 + Math.PI * 2);
     ctx.stroke();
     ctx.textAlign = 'center';
-    ctx.font = '700 12px system-ui, sans-serif';
+    ctx.font = '800 16px system-ui, sans-serif';
     ctx.fillStyle = PALETTE.text;
-    ctx.fillText('Lockpicking…', p.x, p.y - PLAYER.radius - 22);
+    ctx.fillText('Lockpicking…', p.x, p.y - PLAYER.radius * 1.5 - 34);
   }
+}
+
+// A small faceted gem icon for the HUD sapphire status.
+function drawMiniGem(ctx, x, y, s, fill, lite) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.moveTo(0, -s);
+  ctx.lineTo(s * 0.9, -s * 0.2);
+  ctx.lineTo(0, s);
+  ctx.lineTo(-s * 0.9, -s * 0.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = lite;
+  ctx.beginPath();
+  ctx.moveTo(0, -s * 0.5);
+  ctx.lineTo(s * 0.3, -s * 0.1);
+  ctx.lineTo(-s * 0.3, -s * 0.1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -867,29 +1166,29 @@ function drawTitle(g, ctx) {
   // plus a short fade off each edge. The flat bars compress far better than a
   // full-height gradient, so the title PNG stays well under the 256 KiB cap
   // while the middle of the museum stays bright.
-  ctx.fillStyle = 'rgba(4,13,18,0.80)';
-  ctx.fillRect(0, 0, CANVAS_W, 210);
-  ctx.fillStyle = 'rgba(4,13,18,0.62)';
-  ctx.fillRect(0, 552, CANVAS_W, 168);
-  let gd = ctx.createLinearGradient(0, 210, 0, 250);
-  gd.addColorStop(0, 'rgba(4,13,18,0.80)');
+  ctx.fillStyle = 'rgba(4,13,18,0.72)';
+  ctx.fillRect(0, 0, CANVAS_W, 205);
+  ctx.fillStyle = 'rgba(4,13,18,0.58)';
+  ctx.fillRect(0, 555, CANVAS_W, 165);
+  let gd = ctx.createLinearGradient(0, 205, 0, 250);
+  gd.addColorStop(0, 'rgba(4,13,18,0.72)');
   gd.addColorStop(1, 'rgba(4,13,18,0)');
   ctx.fillStyle = gd;
-  ctx.fillRect(0, 210, CANVAS_W, 40);
-  gd = ctx.createLinearGradient(0, 512, 0, 552);
+  ctx.fillRect(0, 205, CANVAS_W, 45);
+  gd = ctx.createLinearGradient(0, 512, 0, 555);
   gd.addColorStop(0, 'rgba(4,13,18,0)');
-  gd.addColorStop(1, 'rgba(4,13,18,0.62)');
+  gd.addColorStop(1, 'rgba(4,13,18,0.58)');
   ctx.fillStyle = gd;
-  ctx.fillRect(0, 512, CANVAS_W, 40);
+  ctx.fillRect(0, 512, CANVAS_W, 43);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = PALETTE.text;
-  ctx.font = '900 60px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText('VELVET VAULT', CANVAS_W / 2, 120);
-  ctx.font = '500 20px system-ui, sans-serif';
+  ctx.font = '900 64px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText('VELVET VAULT', CANVAS_W / 2, 114);
+  ctx.font = '600 24px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.textDim;
-  ctx.fillText('A moonlit museum. One sapphire. No alarm.', CANVAS_W / 2, 168);
+  ctx.fillText('Steal the sapphire, reach EXIT unseen', CANVAS_W / 2, 170);
 
   // A bright showcase drawn after the dim so the cover reads instantly:
   // the sapphire in its glow, the burglar beside it, a guard cone behind.
@@ -925,7 +1224,7 @@ function drawTitle(g, ctx) {
 
   ctx.font = '600 14px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.textDim;
-  ctx.fillText('Best score is kept for each level. Move with WASD, stay in the shadows.', CANVAS_W / 2, 686);
+  ctx.fillText('WASD move · Shift sprint · C crouch · Space coin · E interact · P pause · M mute', CANVAS_W / 2, 686);
 }
 
 let demoCache = null;
@@ -940,6 +1239,7 @@ function drawLevelScene(ctx, lvl) {
   // A static render of a level for the title backdrop: floor, cover, guards,
   // cameras, the gem and the burglar — every piece of the game in one frame.
   drawFloor(ctx, lvl);
+  for (const c of lvl.carpets || []) drawCarpet(ctx, c);
   drawFloorZones(ctx, lvl);
   drawMoonbeams(ctx);
   for (const b of lvl.blockers) {
@@ -978,7 +1278,7 @@ function drawLevelScene(ctx, lvl) {
     ctx.beginPath(); ctx.arc(c.x, c.y, 3.5, 0, Math.PI * 2); ctx.fill();
   }
   // The gem in its glow, centre stage.
-  drawGem(ctx, lvl.gem.x, lvl.gem.y, 24, 3);
+  drawGem(ctx, lvl.gem.x, lvl.gem.y, 30, 3);
   // A burglar figure posed mid-hall, scarf trailing.
   drawBurglarFigure(ctx, 430, 420, 1, false, false, 3);
   // A few guards with cones for the backdrop.
@@ -1000,7 +1300,13 @@ function drawVisionConeSimple(ctx, grd) {
   const half = (DETECT.guardFovDeg * Math.PI) / 360;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  ctx.fillStyle = rgba(rgb, PALETTE.coneAlpha);
+  ctx.shadowColor = rgba(rgb, 0.65);
+  ctx.shadowBlur = 16;
+  const grad = ctx.createRadialGradient(grd.x, grd.y, 6, grd.x, grd.y, range);
+  grad.addColorStop(0, rgba(rgb, 0.92));
+  grad.addColorStop(0.45, rgba(rgb, PALETTE.coneAlpha));
+  grad.addColorStop(1, rgba(rgb, 0.12));
+  ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.moveTo(grd.x, grd.y);
   ctx.arc(grd.x, grd.y, range, grd.facing - half, grd.facing + half);
@@ -1065,42 +1371,44 @@ function drawVictory(g, ctx) {
   dim(ctx, 0.74);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  // The sapphire, glowing centre stage above the title.
+  drawGem(ctx, CANVAS_W / 2, 56, 26, g.time);
   ctx.fillStyle = PALETTE.exit;
-  ctx.font = '900 52px system-ui, sans-serif';
-  ctx.fillText('THE SAPPHIRE IS YOURS', CANVAS_W / 2, 120);
+  ctx.font = '900 44px system-ui, sans-serif';
+  ctx.fillText('THE SAPPHIRE IS YOURS', CANVAS_W / 2, 128);
 
   const rank = victoryRank(g);
   ctx.fillStyle = PALETTE.gemLite;
-  ctx.font = '900 34px system-ui, sans-serif';
-  ctx.fillText(`Rank: ${rank}`, CANVAS_W / 2, 176);
+  ctx.font = '900 38px system-ui, sans-serif';
+  ctx.fillText(`Rank: ${rank}`, CANVAS_W / 2, 184);
 
   ctx.font = '600 20px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.text;
   const secs = Math.floor(g.elapsed);
-  ctx.fillText(`Time  ${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`, CANVAS_W / 2, 236);
-  ctx.fillText(`Spotted  ${g.spots}`, CANVAS_W / 2, 268);
+  ctx.fillText(`Time  ${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`, CANVAS_W / 2, 244);
+  ctx.fillText(`Spotted  ${g.spots}`, CANVAS_W / 2, 276);
   ctx.fillStyle = PALETTE.coin;
-  ctx.fillText(`Coins left  ${g.coinsLeft}`, CANVAS_W / 2, 300);
+  ctx.fillText(`Coins left  ${g.coinsLeft}`, CANVAS_W / 2, 308);
   ctx.fillStyle = PALETTE.text;
-  ctx.font = '900 26px system-ui, sans-serif';
-  ctx.fillText(`Score  ${g.score}`, CANVAS_W / 2, 348);
+  ctx.font = '900 28px system-ui, sans-serif';
+  ctx.fillText(`Score  ${g.score}`, CANVAS_W / 2, 356);
 
   const bw = 220, bh = 50;
   ctx.fillStyle = '#12343d';
-  roundRect(ctx, CANVAS_W / 2 - bw / 2, 420, bw, bh, 10);
+  roundRect(ctx, CANVAS_W / 2 - bw / 2, 424, bw, bh, 10);
   ctx.fill();
   ctx.strokeStyle = PALETTE.gold;
   ctx.lineWidth = 2;
-  roundRect(ctx, CANVAS_W / 2 - bw / 2, 420, bw, bh, 10);
+  roundRect(ctx, CANVAS_W / 2 - bw / 2, 424, bw, bh, 10);
   ctx.stroke();
   ctx.fillStyle = PALETTE.text;
   ctx.font = '700 18px system-ui, sans-serif';
-  ctx.fillText('Next level', CANVAS_W / 2, 445);
-  g.nextButton = { x: CANVAS_W / 2 - bw / 2, y: 420, w: bw, h: bh };
+  ctx.fillText('Next level', CANVAS_W / 2, 449);
+  g.nextButton = { x: CANVAS_W / 2 - bw / 2, y: 424, w: bw, h: bh };
 
   ctx.font = '600 14px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.textDim;
-  ctx.fillText('Press N for next level · T for title', CANVAS_W / 2, 500);
+  ctx.fillText('Press N for next level · T for title', CANVAS_W / 2, 504);
 }
 
 function victoryRank(g) {

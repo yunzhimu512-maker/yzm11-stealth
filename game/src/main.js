@@ -104,7 +104,9 @@ function loop(now) {
   }
 
   render(game, ctx);
-  if (!frozen) requestAnimationFrame(loop);
+  requestAnimationFrame(loop);
 }
 
-requestAnimationFrame(loop);
+// Screenshot modes render one deterministic frame and stay frozen: the loop
+// never steps them, so posed guards and meters cannot drift before capture.
+if (!frozen) requestAnimationFrame(loop);

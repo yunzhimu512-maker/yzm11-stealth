@@ -61,7 +61,80 @@ console.log('hand-in OK');
 
 /** Every refusal buildDossier would make of the hand-in's game/, one line each (empty means it hands in cleanly). */
 function verify(dir: string, caps: DossierCaps): string[] {
-  return dossierRefusals(dir, 'game', caps);
+  const problems = dossierRefusals(dir, 'game', caps);
+  problems.push(...screenshotDimensionRefusals(dir));
+  return problems;
+}
+
+/**
+ * The four submitted screenshots must be 1280x720 — the exact size the judge
+ * compares — so a wrong-size capture is refused before the dossier is written.
+ * Reads each image's own header (PNG IHDR or JPEG SOF) rather than trusting a
+ * filename, and never writes to the hand-in.
+ */
+function screenshotDimensionRefusals(dir: string): string[] {
+  const found: string[] = [];
+  const shotsDir = join(dir, 'screenshots');
+  if (!existsSync(shotsDir)) return found;
+  for (const name of readdirSync(shotsDir).filter((n) => !n.startsWith('.')).sort()) {
+    const path = join(shotsDir, name);
+    const dims = imageDimensions(path);
+    if (dims === null) continue; // not a PNG/JPEG we can read; dossierRefusals already flags it
+    if (dims.w !== 1280 || dims.h !== 720) {
+      found.push(`dossier: screenshots/${name} is ${dims.w}x${dims.h} (the submitted cover and shots must be 1280x720)`);
+    }
+  }
+  return found;
+}
+
+/** Width and height read from a PNG or JPEG header, or null when neither parses. */
+function imageDimensions(path: string): { w: number; h: number } | null {
+  let bytes: Buffer;
+  try {
+    bytes = readSome(path, 1 << 16);
+  } catch {
+    return null;
+  }
+  // PNG: 8-byte signature, then IHDR's width and height at offsets 16 and 20.
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (bytes.length >= 24 && bytes.subarray(0, 8).equals(png)) {
+    return { w: bytes.readUInt32BE(16), h: bytes.readUInt32BE(20) };
+  }
+  // JPEG: SOI (FF D8), then marker segments; the first SOF marker carries the
+  // frame height and width as two big-endian 16-bit values after the precision byte.
+  if (bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let i = 2;
+    while (i + 4 < bytes.length) {
+      if (bytes[i] !== 0xff) { i++; continue; }
+      const marker = bytes[i + 1];
+      if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) { i += 2; continue; }
+      if (marker === 0xd9 || marker === 0xda) break; // EOI or start of scan: no SOF ahead
+      const segLen = bytes.readUInt16BE(i + 2);
+      const isSof = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+      if (isSof && i + 9 < bytes.length) {
+        return { h: bytes.readUInt16BE(i + 5), w: bytes.readUInt16BE(i + 7) };
+      }
+      i += 2 + segLen;
+    }
+  }
+  return null;
+}
+
+/** Read the first `len` bytes of a file without pulling the whole thing into memory. */
+function readSome(path: string, len: number): Buffer {
+  const fd = openSync(path, 'r');
+  const buf = Buffer.alloc(len);
+  let total = 0;
+  try {
+    while (total < len) {
+      const got = readSync(fd, buf, total, len - total, total);
+      if (got === 0) break;
+      total += got;
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return buf.subarray(0, total);
 }
 
 /** A short summary of what game/ and screenshots/ hold, printed to stdout before the dossier is written. */

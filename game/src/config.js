@@ -19,7 +19,10 @@ export const PALETTE = {
   gold: '#dcae4b',
   goldDark: '#9a7424',
   goldLite: '#f0cf7e',
-  glass: 'rgba(170,225,240,0.13)',
+  caseBase: '#2a1f14',
+  caseBaseDark: '#150e08',
+  flash: '#fff2a8',
+  glass: 'rgba(165,225,245,0.20)',
   glassLine: 'rgba(205,242,252,0.35)',
   artefact: '#cfcbbd',
   artefactShade: '#a9a492',
@@ -39,7 +42,8 @@ export const PALETTE = {
   burglar: '#2c3446',
   burglarShade: '#141924',
   burglarLite: '#4a5568',
-  scarf: '#f4ead2',
+  burglarRim: '#ffd08a',
+  scarf: '#fff2d6',
   guard: '#1e3a5f',
   guardDark: '#12263f',
   guardCap: '#0c2340',
@@ -50,7 +54,7 @@ export const PALETTE = {
   coneAmber: [255, 196, 54],
   coneOrange: [255, 132, 20],
   coneRed: [255, 60, 22],
-  coneAlpha: 0.40,
+  coneAlpha: 0.38,
   coneEdgeAlpha: 1,
   cameraCone: 'rgba(90,155,255,0.46)',
   cameraConeEdge: 'rgba(120,170,255,0.95)',
@@ -74,7 +78,7 @@ export const PALETTE = {
 };
 
 export const PLAYER = {
-  radius: 16,
+  radius: 19,
   walk: 148,
   crouch: 76,
   sprint: 262,
@@ -83,7 +87,7 @@ export const PLAYER = {
 };
 
 export const DETECT = {
-  guardRange: 300,
+  guardRange: 320,
   guardFovDeg: 80,
   rateBase: 55,
   rateCrouch: 26,
@@ -97,7 +101,7 @@ export const DETECT = {
 };
 
 export const GUARD = {
-  radius: 17,
+  radius: 18,
   walk: 64,
   chase: 152,
   investigate: 84,
