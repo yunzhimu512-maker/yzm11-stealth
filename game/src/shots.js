@@ -68,8 +68,18 @@ export function runShot(game, shot) {
     return;
   }
   if (shot === 'alarm') {
-    // Alarm: a guard chasing, cones turned red, screen edge pulsing.
-    pose(game, 0, { playerX: 400, playerY: 300, detection: 88, alarm: true, time: 6.2, sprinting: true });
+    // Alarm: the burglar dead-centre with a chasing guard directly behind,
+    // its red cone thrown across the burglar, so the frame reads as a full
+    // alarm the moment it is seen.
+    const px = 640, py = 300;
+    pose(game, 0, { playerX: px, playerY: py, detection: 100, alarm: true, time: 6.2, sprinting: true });
+    const g0 = game.guards[0];
+    g0.x = px; g0.y = py - 100;
+    g0.facing = Math.PI / 2;
+    g0.mode = 'chase';
+    g0.detect = 100;
+    g0.alert = 3;
+    g0.lastKnown = { x: px, y: py };
     game.state = STATE.PLAY;
     game.spots = 1;
     game.status = 'Gallery — they have seen you';
