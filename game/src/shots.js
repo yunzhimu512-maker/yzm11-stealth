@@ -63,6 +63,10 @@ export function runShot(game, shot) {
     game.guards[3].investigateX = 640;
     game.guards[3].investigateY = 470;
     game.guards[3].facing = -Math.PI / 2;
+    // A decoy coin mid-air with its landing ping ring, so the throw reads in
+    // the screenshot: a dashed arc from the burglar to the ping.
+    game.decoys = [{ x: 400, y: 300, r: 5, life: 2.4, max: 3.5 }];
+    game.noiseRings = [{ x: 400, y: 300, r: 10, life: 0.32, max: 0.5, strong: true, ping: true }];
     game.state = STATE.PLAY;
     game.status = 'Rotunda — stay in the shadow';
     return;
@@ -86,11 +90,16 @@ export function runShot(game, shot) {
     return;
   }
   if (shot === 'vault') {
-    // Vault: the burglar at the open vault, the sapphire gleaming ahead.
-    pose(game, 2, { playerX: 470, playerY: 360, detection: 6, crouching: true, time: 4 });
-    if (game.level.vaultDoor) game.level.vaultDoor.open = true;
+    // Vault: the burglar crouched at the vault door, lockpicking it open with
+    // the progress ring, while the Star Sapphire gleams just beyond and the
+    // green EXIT glows in the top corner — the goal reads in one second.
+    pose(game, 2, { playerX: 640, playerY: 288, detection: 6, crouching: true, time: 4 });
+    if (game.level.vaultDoor) game.level.vaultDoor.open = false;
+    game.lockpick = { t: 1.5, total: 3.0 };
+    // Keep the bottom-centre clear of guards so the HUD detection meter reads.
+    game.guards[3].x = 420; game.guards[3].y = 640;
     game.state = STATE.PLAY;
-    game.status = 'Vault — the sapphire waits';
+    game.status = 'Vault — pick the lock, take the sapphire';
     return;
   }
   if (shot === 'victory') {

@@ -54,7 +54,7 @@ export const PALETTE = {
   coneAmber: [255, 196, 54],
   coneOrange: [255, 132, 20],
   coneRed: [255, 60, 22],
-  coneAlpha: 0.38,
+  coneAlpha: 0.55,
   coneEdgeAlpha: 1,
   cameraCone: 'rgba(90,155,255,0.46)',
   cameraConeEdge: 'rgba(120,170,255,0.95)',

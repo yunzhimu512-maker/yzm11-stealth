@@ -9,6 +9,11 @@ import { STATE } from './game.js';
 let uiFont = '700 15px "Segoe UI", system-ui, sans-serif';
 let titleFont = '900 60px "Segoe UI", system-ui, sans-serif';
 
+// How much bigger than their physics radius the burglar and guard figures are
+// drawn, so characters read at a glance in a screenshot without changing the
+// collision or detection sizes that drive gameplay.
+const CHAR_SCALE = 2.4;
+
 // Amber -> orange -> red ramp for the guard vision cones, driven by each
 // guard's detection fill (0..1). Returns [r, g, b].
 function coneColor(fill) {
@@ -33,6 +38,7 @@ export function render(g, ctx) {
   drawCameras(g, ctx);
   drawPlayer(g, ctx);
   drawNoiseRings(g, ctx);
+  drawCoinArc(g, ctx);
   drawHUD(g, ctx);
   if (g.state === STATE.PAUSED) drawPause(ctx);
   if (g.state === STATE.CAUGHT) drawCaught(g, ctx);
@@ -142,12 +148,15 @@ function drawLevel(g, ctx) {
     else if (b.kind === 'pedestal') drawPedestal(ctx, b);
   }
 
+  drawWallPaintings(ctx);
+  drawExitCarpet(ctx, lvl.exit);
+
   // The vault door, when the level has one.
   if (lvl.vaultDoor) drawVaultDoor(ctx, lvl.vaultDoor);
 
   // The gem, large so the sapphire reads as the goal even in a wide shot.
   const gem = lvl.gem;
-  if (!gem.taken) drawGem(ctx, gem.x, gem.y, 22, g.time);
+  if (!gem.taken) drawGem(ctx, gem.x, gem.y, 26, g.time);
 
   // The exit.
   drawExit(ctx, lvl.exit);
@@ -417,6 +426,54 @@ function drawPedestal(ctx, b) {
   ctx.fillRect(b.x + 4, b.y + 4, b.w - 8, b.h - 8);
 }
 
+// Framed paintings hung on the lower wall so the room reads as a gallery
+// rather than a bare hall. Purely decorative; they sit on the boundary wall
+// well clear of the play area and the HUD.
+function drawWallPaintings(ctx) {
+  const spots = [
+    { x: 96, w: 96 }, { x: 236, w: 96 }, { x: 948, w: 96 }, { x: 1088, w: 96 },
+  ];
+  for (const s of spots) {
+    const y = 681, h = 32;
+    ctx.fillStyle = PALETTE.goldDark;
+    ctx.fillRect(s.x - 3, y - 3, s.w + 6, h + 6);
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillRect(s.x, y, s.w, h);
+    ctx.fillStyle = '#0a1a28';
+    ctx.fillRect(s.x + 5, y + 5, s.w - 10, h - 10);
+    ctx.fillStyle = 'rgba(210,230,255,0.92)';
+    ctx.beginPath();
+    ctx.arc(s.x + s.w * 0.7, y + 10, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#12314a';
+    ctx.fillRect(s.x + 8, y + 20, s.w - 16, 7);
+    ctx.fillStyle = '#0c2538';
+    for (let i = 0; i < 3; i++) {
+      ctx.fillRect(s.x + 10 + i * (s.w * 0.3), y + 16, s.w * 0.18, 10);
+    }
+  }
+}
+
+// A burgundy runner laid in front of the EXIT, so the way out reads as a path
+// and no corner of the room is left bare. Purely decorative; it is clamped
+// inside the walls so it never spills onto them.
+function drawExitCarpet(ctx, ex) {
+  const cx = ex.x + ex.w / 2, cy = ex.y + ex.h / 2;
+  const rw = 84, rh = 96;
+  let x, y;
+  if (cy > CANVAS_H / 2) { y = ex.y - rh; x = ex.x + ex.w / 2 - rw / 2; }
+  else if (cx > CANVAS_W / 2) { x = ex.x - rh; y = ex.y + ex.h / 2 - rw / 2; }
+  else if (cx < CANVAS_W / 2) { x = ex.x + ex.w; y = ex.y + ex.h / 2 - rw / 2; }
+  else { y = ex.y + ex.h; x = ex.x + ex.w / 2 - rw / 2; }
+  x = Math.max(54, Math.min(1230 - rw, x));
+  y = Math.max(54, Math.min(670 - rh, y));
+  ctx.fillStyle = PALETTE.carpet;
+  ctx.fillRect(x, y, rw, rh);
+  ctx.strokeStyle = PALETTE.carpetEdge;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x + 2, y + 2, rw - 4, rh - 4);
+}
+
 function drawVaultDoor(ctx, d) {
   if (d.open) {
     ctx.fillStyle = PALETTE.floor;
@@ -593,7 +650,7 @@ function drawBurglarFigure(ctx, x, y, dir, crouching, carrying, t = 0) {
   ctx.translate(x, y);
   if (crouching) ctx.scale(1, 0.80);
   const s = dir >= 0 ? 1 : -1;
-  const r = PLAYER.radius * 1.5;
+  const r = PLAYER.radius * CHAR_SCALE;
   // Soft warm halo behind the silhouette so the burglar pops on any tile.
   const halo = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.7);
   halo.addColorStop(0, 'rgba(255,205,135,0.42)');
@@ -719,7 +776,7 @@ function drawNearestGuardMeter(g, ctx) {
   }
   if (!nearest) return;
   const w = 86, h = 13;
-  const fy = Math.max(108, nearest.y - GUARD.radius * 1.5 * 1.72 - 22);
+  const fy = Math.max(108, nearest.y - GUARD.radius * CHAR_SCALE * 1.72 - 22);
   const fill = Math.min(1, nearest.detect / DETECT.catchAt);
   const rgb = coneColor(fill);
   // Dark pill behind the bar so it stands off the busy floor.
@@ -781,11 +838,11 @@ function drawNearestGuardMeter(g, ctx) {
 // bright beam origin, and a white exclamation marker once alerted or chasing.
 // About 50px tall; never a plain circle.
 function drawGuardFigure(ctx, x, y, facing, detect, mode) {
-  const hot = detect > 1;
+  const hot = detect >= DETECT.catchAt * 0.7;
   const chasing = mode === 'chase';
   ctx.save();
   ctx.translate(x, y);
-  const r = GUARD.radius * 1.5;
+  const r = GUARD.radius * CHAR_SCALE;
   const fx = Math.cos(facing), fy = Math.sin(facing);
   const side = fx >= 0 ? 1 : -1;
   // Torch position, held out in the facing direction from the torso.
@@ -869,31 +926,30 @@ function drawGuardFigure(ctx, x, y, facing, detect, mode) {
   ctx.fillRect(r * 0.16, -r * 0.15, r * 0.16, r * 0.30);
   ctx.restore();
 
-  // Alert marker: a big white exclamation with a dark outline above the head.
-  if (chasing || hot) {
-    const my = -r * 1.72;
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(4,13,18,0.85)';
-    ctx.lineWidth = 7.5;
-    ctx.beginPath();
-    ctx.moveTo(0, my);
-    ctx.lineTo(0, my + r * 0.52);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(4,13,18,0.85)';
-    ctx.beginPath();
-    ctx.arc(0, my + r * 0.78, 5.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(0, my);
-    ctx.lineTo(0, my + r * 0.52);
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, my + r * 0.78, 3.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  // Alert marker: a big glyph above the head with a dark outline, so the
+  // guard's state reads instantly — "!" when alerted or chasing, "?" while
+  // investigating a ping or a last-known position.
+  const my = -r * 1.72;
+  if (chasing || hot) drawAlertGlyph(ctx, '!', my, r, '#ff6a4d');
+  else if (mode === 'investigate') drawAlertGlyph(ctx, '?', my, r, '#ffd08a');
+  ctx.restore();
+}
+
+// A big "!" or "?" floating above a guard's head, drawn as bold text with a
+// dark outline and a warm tint, so an alerted or investigating guard reads at
+// a glance even in a small screenshot.
+function drawAlertGlyph(ctx, glyph, my, r, tint) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 ' + Math.round(r * 1.05) + 'px system-ui, sans-serif';
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(4,13,18,0.9)';
+  ctx.lineWidth = 8;
+  ctx.strokeText(glyph, 0, my);
+  ctx.fillStyle = tint;
+  ctx.fillText(glyph, 0, my);
   ctx.restore();
 }
 
@@ -911,7 +967,7 @@ function drawVisionCone(g, ctx, grd) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.shadowColor = rgba(rgb, 0.65);
-  ctx.shadowBlur = 16;
+  ctx.shadowBlur = 28;
   const grad = ctx.createRadialGradient(grd.x, grd.y, 6, grd.x, grd.y, range);
   grad.addColorStop(0, rgba(rgb, 0.92));
   grad.addColorStop(0.45, rgba(rgb, PALETTE.coneAlpha));
@@ -941,7 +997,7 @@ function drawCameras(g, ctx) {
     const range = CAMERA.range;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = 'rgba(96,160,255,0.42)';
+    ctx.fillStyle = 'rgba(96,175,255,0.60)';
     ctx.beginPath();
     ctx.moveTo(c.x, c.y);
     ctx.arc(c.x, c.y, range, c.angle - half, c.angle + half);
@@ -997,6 +1053,27 @@ function drawNoiseRings(g, ctx) {
   }
 }
 
+// A faint dashed arc from the burglar to a flying decoy coin, so a thrown
+// coin reads as a real toss with its landing ping ring, not a teleport.
+function drawCoinArc(g, ctx) {
+  const p = g.player;
+  for (const d of g.decoys) {
+    const fade = Math.min(1, d.life / d.max);
+    const midX = (p.x + d.x) / 2;
+    const midY = (p.y + d.y) / 2 - 52;
+    ctx.save();
+    ctx.globalAlpha = fade * 0.75;
+    ctx.strokeStyle = PALETTE.coin;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([7, 7]);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.quadraticCurveTo(midX, midY, d.x, d.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 // ---- HUD ----
 
 // The alert state in words, big and readable at a glance: UNSEEN when no one
@@ -1032,7 +1109,7 @@ function drawHUD(g, ctx) {
 
   // Top-centre: the detection/alert state in words, large and coloured.
   ctx.textAlign = 'center';
-  ctx.font = '900 26px system-ui, sans-serif';
+  ctx.font = '900 30px system-ui, sans-serif';
   ctx.fillStyle = alertColor(g);
   ctx.fillText(alertState(g), CANVAS_W / 2, 30);
   // A small eye dot beside the word, echoing the guard meter.
@@ -1064,9 +1141,15 @@ function drawHUD(g, ctx) {
   // Detection meter, bottom-centre, with a big readable label above the bar.
   const mw = 380, mh = 18;
   const mx = CANVAS_W / 2 - mw / 2, my = CANVAS_H - 58;
-  ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  roundRect(ctx, mx - 10, my - 9, mw + 20, mh + 18, 9);
+  // One dark panel behind the label and the bar together, so no guard, coin
+  // or cone behind it can ever obscure the DETECTION text.
+  ctx.fillStyle = 'rgba(2,10,15,0.84)';
+  roundRect(ctx, mx - 14, my - 40, mw + 28, mh + 58, 12);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, mx - 14, my - 40, mw + 28, mh + 58, 12);
+  ctx.stroke();
   ctx.textAlign = 'center';
   ctx.font = '800 18px system-ui, sans-serif';
   ctx.fillStyle = g.alarm ? PALETTE.danger : PALETTE.text;
@@ -1103,16 +1186,16 @@ function drawHUD(g, ctx) {
     ctx.strokeStyle = PALETTE.ring;
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, PLAYER.radius + 10, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2);
+    ctx.arc(p.x, p.y, PLAYER.radius * CHAR_SCALE + 12, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2);
     ctx.stroke();
     ctx.strokeStyle = 'rgba(255,255,255,0.25)';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, PLAYER.radius + 10, -Math.PI / 2 + prog * Math.PI * 2, -Math.PI / 2 + Math.PI * 2);
+    ctx.arc(p.x, p.y, PLAYER.radius * CHAR_SCALE + 12, -Math.PI / 2 + prog * Math.PI * 2, -Math.PI / 2 + Math.PI * 2);
     ctx.stroke();
     ctx.textAlign = 'center';
     ctx.font = '800 16px system-ui, sans-serif';
     ctx.fillStyle = PALETTE.text;
-    ctx.fillText('Lockpicking…', p.x, p.y - PLAYER.radius * 1.5 - 34);
+    ctx.fillText('Lockpicking…', p.x, p.y - PLAYER.radius * CHAR_SCALE - 48);
   }
 }
 
@@ -1168,18 +1251,21 @@ function drawTitle(g, ctx) {
   // while the middle of the museum stays bright.
   ctx.fillStyle = 'rgba(4,13,18,0.72)';
   ctx.fillRect(0, 0, CANVAS_W, 205);
-  ctx.fillStyle = 'rgba(4,13,18,0.58)';
-  ctx.fillRect(0, 555, CANVAS_W, 165);
   let gd = ctx.createLinearGradient(0, 205, 0, 250);
   gd.addColorStop(0, 'rgba(4,13,18,0.72)');
   gd.addColorStop(1, 'rgba(4,13,18,0)');
   ctx.fillStyle = gd;
   ctx.fillRect(0, 205, CANVAS_W, 45);
-  gd = ctx.createLinearGradient(0, 512, 0, 555);
-  gd.addColorStop(0, 'rgba(4,13,18,0)');
-  gd.addColorStop(1, 'rgba(4,13,18,0.58)');
-  ctx.fillStyle = gd;
-  ctx.fillRect(0, 512, CANVAS_W, 43);
+  // A centred dark panel behind the buttons and the controls line only, so
+  // the bottom corners stay bright and the EXIT sign in the corner is never
+  // dimmed or clipped by a full-width band.
+  ctx.fillStyle = 'rgba(4,13,18,0.68)';
+  roundRect(ctx, 250, 572, 780, 148, 18);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(220,174,75,0.4)';
+  ctx.lineWidth = 2;
+  roundRect(ctx, 250, 572, 780, 148, 18);
+  ctx.stroke();
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -1250,6 +1336,8 @@ function drawLevelScene(ctx, lvl) {
     else if (b.kind === 'plant') drawPlant(ctx, b);
     else if (b.kind === 'pedestal') drawPedestal(ctx, b);
   }
+  drawWallPaintings(ctx);
+  drawExitCarpet(ctx, lvl.exit);
   // The exit and a scatter of coins, so the backdrop reads as a complete
   // museum from edge to edge instead of a top-heavy, sparse lower half.
   if (lvl.exit) drawExit(ctx, lvl.exit);
@@ -1261,7 +1349,7 @@ function drawLevelScene(ctx, lvl) {
     const angle = c.base + (c.sweep / 2) * (Math.PI / 180) * 0.6;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = 'rgba(96,160,255,0.42)';
+    ctx.fillStyle = 'rgba(96,175,255,0.60)';
     ctx.beginPath();
     ctx.moveTo(c.x, c.y);
     ctx.arc(c.x, c.y, range, angle - half, angle + half);
@@ -1301,7 +1389,7 @@ function drawVisionConeSimple(ctx, grd) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.shadowColor = rgba(rgb, 0.65);
-  ctx.shadowBlur = 16;
+  ctx.shadowBlur = 28;
   const grad = ctx.createRadialGradient(grd.x, grd.y, 6, grd.x, grd.y, range);
   grad.addColorStop(0, rgba(rgb, 0.92));
   grad.addColorStop(0.45, rgba(rgb, PALETTE.coneAlpha));
