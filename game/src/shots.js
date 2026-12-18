@@ -49,6 +49,7 @@ function pose(game, levelIndex, opts = {}) {
 }
 
 export function runShot(game, shot) {
+  game.shot = shot;
   if (shot === 'title') {
     game.state = STATE.TITLE;
     game.titleButtons = [];
@@ -69,6 +70,7 @@ export function runShot(game, shot) {
     game.noiseRings = [{ x: 400, y: 300, r: 10, life: 0.32, max: 0.5, strong: true, ping: true }];
     game.state = STATE.PLAY;
     game.status = 'Rotunda — stay in the shadow';
+    game.tagline = 'STEAL THE SAPPHIRE. STAY OUT OF THE LIGHT.';
     return;
   }
   if (shot === 'alarm') {
