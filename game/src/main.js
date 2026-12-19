@@ -89,7 +89,7 @@ function loop(now) {
       else if (edge('t')) backToTitle(game);
       break;
     case STATE.VICTORY:
-      if (input.interact || edge('n')) startLevel(game, (game.levelIndex + 1) % 3);
+      if (input.interact || edge('n')) startLevel(game, (game.levelIndex + 1) % 4);
       else if (edge('t')) backToTitle(game);
       break;
     case STATE.PAUSED:

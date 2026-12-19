@@ -90,6 +90,16 @@ export function floorLighting(x, y, level) {
   return 'lit';
 }
 
+// Which surface a floor point is: 'velvet' on a carpet (silent but takes a
+// trace), 'marble' otherwise (noisy, no trace). Shadows and moonlight are
+// lighting modifiers on top, handled by floorLighting.
+export function floorSurface(x, y, level) {
+  for (const c of level.carpets || []) {
+    if (pointInRect(x, y, c)) return 'velvet';
+  }
+  return 'marble';
+}
+
 // ---- levels ----
 
 function gallery(rng) {
@@ -98,7 +108,7 @@ function gallery(rng) {
     sub: 'Slip past the evening watch',
     w: 1280, h: 720,
     start: { x: 80, y: 360 },
-    gem: { x: 640, y: 190, taken: false, inVault: false },
+    gem: { x: 640, y: 190, taken: false, inVault: false, color: 'topaz' },
     vaultDoor: null,
     exit: { x: 1210, y: 640, w: 58, h: 58 },
     blockers: [
@@ -147,7 +157,7 @@ function rotunda(rng) {
     sub: 'The cameras sweep in pairs',
     w: 1280, h: 720,
     start: { x: 90, y: 90 },
-    gem: { x: 640, y: 360, taken: false, inVault: false },
+    gem: { x: 640, y: 360, taken: false, inVault: false, color: 'emerald' },
     vaultDoor: null,
     exit: { x: 640, y: 120, w: 58, h: 58 },
     blockers: [
@@ -192,13 +202,70 @@ function rotunda(rng) {
   };
 }
 
+function atrium(rng) {
+  return {
+    name: 'Atrium',
+    sub: 'The skybridge wing, under glass',
+    w: 1280, h: 720,
+    start: { x: 90, y: 90 },
+    gem: { x: 640, y: 360, taken: false, inVault: false, color: 'ruby' },
+    vaultDoor: null,
+    exit: { x: 1210, y: 640, w: 58, h: 58 },
+    blockers: [
+      rect(0, 0, 1280, 46, 'wall'), rect(0, 674, 1280, 46, 'wall'),
+      rect(0, 46, 46, 628, 'wall'), rect(1234, 46, 46, 628, 'wall'),
+      // A double row of pillars framing a wide centre lane.
+      rect(300, 130, 50, 50, 'pillar'), rect(930, 130, 50, 50, 'pillar'),
+      rect(300, 540, 50, 50, 'pillar'), rect(930, 540, 50, 50, 'pillar'),
+      rect(430, 200, 110, 56, 'case'), rect(740, 200, 110, 56, 'case'),
+      rect(430, 470, 110, 56, 'case'), rect(740, 470, 110, 56, 'case'),
+      // Statues flanking the central moonlight pool.
+      rect(560, 300, 44, 60, 'statue'), rect(676, 300, 44, 60, 'statue'),
+      rect(150, 300, 44, 44, 'plant'), rect(1086, 300, 44, 44, 'plant'),
+      rect(150, 200, 40, 40, 'plant'), rect(1090, 500, 40, 40, 'plant'),
+    ],
+    shadows: [
+      rect(250, 250, 130, 120, 'shadow'), rect(900, 250, 130, 120, 'shadow'),
+      rect(560, 480, 160, 90, 'shadow'),
+    ],
+    moon: [
+      rect(560, 300, 160, 120, 'moon'),
+      rect(150, 480, 120, 90, 'moon'), rect(1010, 180, 120, 90, 'moon'),
+    ],
+    carpets: [
+      carpet(590, 40, 100, 282), carpet(590, 420, 100, 240),
+      carpet(120, 300, 140, 80), carpet(1020, 300, 140, 80),
+    ],
+    guards: [
+      { x: 350, y: 200, path: [[250, 180], [250, 420], [500, 420], [500, 180]], pause: 1.2 },
+      { x: 930, y: 200, path: [[1030, 180], [1030, 420], [780, 420], [780, 180]], pause: 1.2 },
+      { x: 640, y: 600, path: [[540, 620], [540, 560], [740, 560], [740, 620]], pause: 1.4 },
+      { x: 400, y: 540, path: [[400, 480], [400, 560]], pause: 1.0 },
+    ],
+    cameras: [
+      { x: 128, y: 160, sweep: 90, base: -35 },
+      { x: 1152, y: 470, sweep: 90, base: 145 },
+      { x: 640, y: 120, sweep: 90, base: 90 },
+    ],
+    // Two laser beams guarding the centre lane near the gem.
+    lasers: [
+      { x1: 500, y1: 430, x2: 500, y2: 560 },
+      { x1: 780, y1: 430, x2: 780, y2: 560 },
+    ],
+    coins: [
+      { x: 300, y: 205 }, { x: 455, y: 205 }, { x: 980, y: 205 },
+      { x: 640, y: 260 }, { x: 300, y: 520 }, { x: 980, y: 520 },
+    ],
+  };
+}
+
 function vault(rng) {
   return {
     name: 'Vault',
     sub: 'The sapphire waits in the heart',
     w: 1280, h: 720,
     start: { x: 90, y: 360 },
-    gem: { x: 640, y: 360, taken: false, inVault: true },
+    gem: { x: 640, y: 360, taken: false, inVault: true, color: 'sapphire' },
     vaultDoor: { x: 580, y: 230, w: 120, h: 26, open: false },
     exit: { x: 1210, y: 120, w: 58, h: 58 },
     blockers: [
@@ -236,6 +303,13 @@ function vault(rng) {
       { x: 640, y: 380, sweep: 70, base: 0 },
       { x: 150, y: 120, sweep: 90, base: 45 },
     ],
+    // A laser trip-grid guarding the sapphire: cross a beam and the alarm
+    // escalates. Emitters sit at each end of each beam.
+    lasers: [
+      { x1: 586, y1: 300, x2: 586, y2: 640 },
+      { x1: 694, y1: 300, x2: 694, y2: 640 },
+      { x1: 560, y1: 640, x2: 720, y2: 640 },
+    ],
     coins: [
       { x: 360, y: 320 }, { x: 920, y: 320 }, { x: 640, y: 250 },
       { x: 360, y: 480 }, { x: 920, y: 480 },
@@ -243,7 +317,11 @@ function vault(rng) {
   };
 }
 
-const BUILDERS = [gallery, rotunda, vault];
+const BUILDERS = [gallery, rotunda, atrium, vault];
+
+export function levelCount() {
+  return BUILDERS.length;
+}
 
 // A rug laid between two points on the floor (used to fill empty corridors).
 function carpet(x, y, w, h) {
@@ -261,5 +339,6 @@ export function buildLevel(index, seed = 1) {
   for (const b of level.blockers) {
     if (b.kind === 'case') { b.artefact = cycle[ci % cycle.length]; ci++; }
   }
+  if (!level.gem.color) level.gem.color = 'sapphire';
   return level;
 }

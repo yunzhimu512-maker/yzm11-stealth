@@ -23,11 +23,13 @@ Open that address in desktop Chrome. `node serve.ts --port 8081` picks another p
 - **C or Ctrl** — crouch (slow, quiet, harder to spot)
 - **Space** — throw a decoy coin; guards investigate the ping
 - **E** — interact: lockpick the vault over 3 seconds, or open doors
+- **F** — erase footprints (sweep your trail away)
+- **V** — plant fake footprints to lure guards away
 - **P / Esc** — pause · **M** — mute · **R** — retry · **T** — title
 
 ## The game
 
-Three hand-built levels of rising difficulty — **Gallery**, **Rotunda** and **Vault**. Guards patrol waypoint loops; each carries a translucent amber vision cone that fills red as detection builds, with a meter over the guard's head and in the HUD. If you are fully spotted, guards give chase, the screen edge pulses red, and you have a 5-second window to break line of sight or you are caught. Score is time + times spotted + coins left, kept per level in localStorage. Finish unseen for a **Ghost** rank; slip away for **Shadow**; get spotted for **Tourist**.
+Four hand-built wings of a single heist — **Gallery**, **Rotunda**, **Atrium** and **Vault** — sixteen guards and nine cameras across them. Each wing is one steal: a different gem, with the Star Sapphire held in the laser-wired Vault. Guards patrol waypoint loops; each carries a translucent amber vision cone that fills red as detection builds, with a meter over the guard's head and in the HUD. Marble floors are noisy; velvet carpets are silent but leave a footprint trail that guards will follow — erase your trail, or plant fake prints to lure the watch away. Crossing a laser beam escalates the alarm from **ALERT** to **ALARM** to **LOCKDOWN**. If you are fully spotted, guards give chase, the screen edge pulses red, and you have a shrinking window to break line of sight or you are caught. Score is time + times spotted + coins left, kept per level in localStorage. Finish perfect and fast for an **S** rank; unseen for **Ghost**; one slip for **Shadow**; spotted for **Tourist** — with replay goals (no spots, every coin, under par) on the victory screen.
 
 ## Layout
 

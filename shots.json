@@ -1,6 +1,6 @@
 [
-  { "name": "1-title.jpg", "query": "?shot=title" },
-  { "name": "2-stealth.jpg", "query": "?shot=stealth" },
-  { "name": "3-alarm.jpg", "query": "?shot=alarm" },
-  { "name": "4-vault.jpg", "query": "?shot=vault" }
+  { "name": "1-footprints.jpg", "query": "?shot=footprints" },
+  { "name": "2-alarm.jpg", "query": "?shot=alarm" },
+  { "name": "3-victory.jpg", "query": "?shot=victory" },
+  { "name": "4-overview.jpg", "query": "?shot=title" }
 ]

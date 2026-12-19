@@ -118,6 +118,49 @@ export const CAMERA = {
 export const COIN_SCORE = 5;
 export const SPOT_SCORE = 10;
 
+// ---- footprints: marble is noisy, velvet is silent but takes a trace ----
+
+export const TRACE = {
+  spacing: 26,          // px of travel between two auto-laid prints
+  life: 9,              // seconds a real print stays before fading
+  fakeLife: 14,         // seconds a planted fake print stays
+  trackAge: 4.5,        // a guard only follows prints this fresh
+  trackRange: 170,      // how far a guard can spot a print to track
+  eraseRadius: 74,      // sweep radius while erasing
+  plantCount: 5,        // fake prints planted at once
+  plantSpacing: 22,     // gap between planted fake prints
+  maxPrints: 240,
+};
+
+export const LASER = {
+  detectDist: 11,       // px from the beam line that counts as a trip
+  tripCooldown: 1.6,    // seconds between trips
+};
+
+export const ALARM = {
+  // Escalation stages: the longer the alarm runs and the more the burglar
+  // trips, the tighter the net. escape is the break-line-of-sight window;
+  // chaseMul scales guard chase speed.
+  stages: [
+    { name: 'ALERT', escape: 6.0, chaseMul: 1.0 },
+    { name: 'ALARM', escape: 5.0, chaseMul: 1.18 },
+    { name: 'LOCKDOWN', escape: 4.0, chaseMul: 1.36 },
+  ],
+};
+
+export const RATING = {
+  parTime: 75,          // seconds: under this AND perfect = S rank
+};
+
+// Each wing's artefact: colour and name, so a four-wing campaign reads as four
+// heists, each stealing a different gem, not the same sapphire four times.
+export const GEMS = {
+  topaz: { name: 'Sun Topaz', dark: '#b8821c', main: '#ffc93c', lite: '#ffe9a8' },
+  emerald: { name: 'Emerald Heart', dark: '#1d7a4f', main: '#3fce85', lite: '#b6f0cf' },
+  ruby: { name: 'Blood Ruby', dark: '#8c1f3f', main: '#e84a6a', lite: '#ffb6c4' },
+  sapphire: { name: 'Star Sapphire', dark: '#2f6fc0', main: '#5fb4ff', lite: '#bfe3ff' },
+};
+
 // A tiny deterministic PRNG so screenshot scenes render identically every run.
 export function mulberry32(seed) {
   let a = seed >>> 0;

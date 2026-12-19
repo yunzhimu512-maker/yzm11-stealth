@@ -2,9 +2,9 @@
 // the moonlit floor, gold cases, guards with their vision cones, the burglar,
 // the HUD and the title/victory/caught screens. No images, no fonts loaded.
 
-import { PALETTE, PLAYER, DETECT, GUARD, CAMERA, CANVAS_W, CANVAS_H } from './config.js';
-import { floorLighting, buildLevel } from './world.js';
-import { STATE } from './game.js';
+import { PALETTE, PLAYER, DETECT, GUARD, CAMERA, CANVAS_W, CANVAS_H, GEMS, RATING, TRACE, ALARM } from './config.js';
+import { floorLighting, buildLevel, levelCount } from './world.js';
+import { STATE, rankName, bestRank } from './game.js';
 
 let uiFont = '700 15px "Segoe UI", system-ui, sans-serif';
 let titleFont = '900 60px "Segoe UI", system-ui, sans-serif';
@@ -26,6 +26,16 @@ function coneColor(fill) {
 }
 function rgba(rgb, alpha) {
   return 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + alpha + ')';
+}
+
+// A #rrggbb hex colour plus an alpha, as an rgba() string, so the per-wing gem
+// colours can glow and shade without hard-coding each into the palette.
+function withAlpha(hex, alpha) {
+  const h = hex.replace('#', '');
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
 }
 
 export function render(g, ctx) {
@@ -136,6 +146,7 @@ function drawLevel(g, ctx) {
   for (const c of lvl.carpets || []) drawCarpet(ctx, c);
   drawFloorZones(ctx, lvl);
   drawMoonbeams(ctx);
+  drawFootprints(g, ctx);
 
   // Cover: cases, statues, pillars, plants, walls, pedestal.
   for (const b of lvl.blockers) {
@@ -157,7 +168,7 @@ function drawLevel(g, ctx) {
 
   // The gem, large so the sapphire reads as the goal even in a wide shot.
   const gem = lvl.gem;
-  if (!gem.taken) drawGem(ctx, gem.x, gem.y, 26, g.time);
+  if (!gem.taken) drawGem(ctx, gem.x, gem.y, 26, g.time, gem.color);
 
   // The exit.
   drawExit(ctx, lvl.exit);
@@ -166,6 +177,9 @@ function drawLevel(g, ctx) {
   for (const c of lvl.coins) {
     if (!c.taken) drawCoin(ctx, c.x, c.y, 5, g.time);
   }
+
+  // Laser trip-beams, when the wing has them.
+  drawLasers(ctx, lvl.lasers || [], g);
 }
 
 function drawCarpet(ctx, c) {
@@ -497,13 +511,14 @@ function drawVaultDoor(ctx, d) {
   }
 }
 
-function drawGem(ctx, x, y, r, t) {
-  // A large glowing sapphire on its plinth: light rays, a soft halo, and a
+function drawGem(ctx, x, y, r, t, colorKey = 'sapphire') {
+  const C = GEMS[colorKey] || GEMS.sapphire;
+  // A large glowing gem on its plinth: light rays, a soft halo, and a
   // bright faceted stone, so the goal reads in one second even in a wide shot.
   const glow = r * 3.1;
   const grad = ctx.createRadialGradient(x, y, 2, x, y, glow);
-  grad.addColorStop(0, PALETTE.gemGlow);
-  grad.addColorStop(1, 'rgba(120,190,255,0)');
+  grad.addColorStop(0, withAlpha(C.main, 0.5));
+  grad.addColorStop(1, withAlpha(C.main, 0));
   ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.arc(x, y, glow, 0, Math.PI * 2);
@@ -514,7 +529,7 @@ function drawGem(ctx, x, y, r, t) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rayT);
-  ctx.strokeStyle = 'rgba(180,225,255,0.5)';
+  ctx.strokeStyle = withAlpha(C.lite, 0.5);
   ctx.lineWidth = 2.5;
   ctx.lineCap = 'round';
   for (let i = 0; i < 8; i++) {
@@ -527,7 +542,7 @@ function drawGem(ctx, x, y, r, t) {
   ctx.restore();
 
   // The faceted stone.
-  ctx.fillStyle = PALETTE.gemDark;
+  ctx.fillStyle = C.dark;
   ctx.beginPath();
   ctx.moveTo(x, y - r);
   ctx.lineTo(x + r * 0.9, y - r * 0.3);
@@ -536,7 +551,7 @@ function drawGem(ctx, x, y, r, t) {
   ctx.lineTo(x - r * 0.9, y - r * 0.3);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = PALETTE.gem;
+  ctx.fillStyle = C.main;
   ctx.beginPath();
   ctx.moveTo(x, y - r * 0.7);
   ctx.lineTo(x + r * 0.55, y - r * 0.2);
@@ -545,7 +560,7 @@ function drawGem(ctx, x, y, r, t) {
   ctx.lineTo(x - r * 0.55, y - r * 0.2);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = PALETTE.gemLite;
+  ctx.fillStyle = C.lite;
   ctx.beginPath();
   ctx.moveTo(x, y - r * 0.5);
   ctx.lineTo(x + r * 0.3, y - r * 0.1);
@@ -633,6 +648,67 @@ function drawCoin(ctx, x, y, r, t) {
   ctx.strokeStyle = PALETTE.coinDark;
   ctx.lineWidth = 1;
   ctx.stroke();
+}
+
+// A trail of soles: dark toe + heel pairs, fading as they age. Fake prints
+// carry a faint warm ring so the burglar can see their own lures, but guards
+// cannot tell the difference.
+function drawFootprints(g, ctx) {
+  for (const fp of g.footprints) {
+    const a = Math.max(0, Math.min(1, fp.life / (fp.max || TRACE.life))) * 0.85;
+    if (a <= 0.01) continue;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = 'rgba(8,20,28,1)';
+    ctx.beginPath();
+    ctx.ellipse(fp.x - 3, fp.y, 5, 7, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(fp.x + 3, fp.y + 1, 5, 7, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    if (fp.fake) {
+      ctx.strokeStyle = 'rgba(243,193,78,0.8)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(fp.x, fp.y, 9, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function drawLasers(ctx, lasers, g) {
+  for (const L of lasers) {
+    const tripped = g && g.laserTrip > 0;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = tripped ? 'rgba(255,80,60,0.95)' : 'rgba(255,60,50,0.8)';
+    ctx.lineWidth = 3;
+    ctx.shadowColor = 'rgba(255,40,30,0.9)';
+    ctx.shadowBlur = tripped ? 22 : 12;
+    ctx.beginPath();
+    ctx.moveTo(L.x1, L.y1);
+    ctx.lineTo(L.x2, L.y2);
+    ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255,190,180,0.6)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(L.x1, L.y1);
+    ctx.lineTo(L.x2, L.y2);
+    ctx.stroke();
+    drawLaserPod(ctx, L.x1, L.y1);
+    drawLaserPod(ctx, L.x2, L.y2);
+  }
+}
+
+function drawLaserPod(ctx, x, y) {
+  ctx.fillStyle = '#160a0c';
+  ctx.beginPath();
+  ctx.arc(x, y, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ff5a4a';
+  ctx.beginPath();
+  ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 // ---- characters ----
@@ -1081,7 +1157,9 @@ function drawCoinArc(g, ctx) {
 // has noticed, SUSPICIOUS once a guard or camera starts to fill the meter, and
 // SPOTTED when the alarm is up.
 function alertState(g) {
-  if (g.alarm) return 'SPOTTED';
+  if (g.alarm) {
+    return ALARM.stages[Math.min(g.alarmStage, ALARM.stages.length - 1)].name;
+  }
   if (g.detection > 45) return 'SUSPICIOUS';
   return 'UNSEEN';
 }
@@ -1179,6 +1257,61 @@ function drawHUD(g, ctx) {
   ctx.lineWidth = 1.5;
   roundRect(ctx, mx, my, mw, mh, 9);
   ctx.stroke();
+
+  // Noise / trace readout, bottom-left: marble noise vs velvet trace.
+  const nxp = 20, nyp = CANVAS_H - 96;
+  ctx.fillStyle = 'rgba(2,10,15,0.72)';
+  roundRect(ctx, nxp, nyp, 176, 66, 10);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.lineWidth = 1;
+  roundRect(ctx, nxp, nyp, 176, 66, 10);
+  ctx.stroke();
+  ctx.textAlign = 'left';
+  ctx.font = '700 12px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.textDim;
+  ctx.fillText('NOISE', nxp + 12, nyp + 14);
+  ctx.fillStyle = PALETTE.meterTrack;
+  roundRect(ctx, nxp + 64, nyp + 8, 98, 10, 5);
+  ctx.fill();
+  const nz = Math.max(0, Math.min(1, g.noise || 0));
+  if (nz > 0.02) {
+    ctx.fillStyle = nz > 0.7 ? PALETTE.danger : PALETTE.noise;
+    roundRect(ctx, nxp + 64, nyp + 8, 98 * nz, 10, 5);
+    ctx.fill();
+  }
+  ctx.font = '700 12px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.textDim;
+  ctx.fillText('TRACE', nxp + 12, nyp + 38);
+  ctx.font = '900 20px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.text;
+  ctx.fillText(String(g.footprints.length), nxp + 78, nyp + 40);
+
+  // First-run tutorial hint: the objective and controls, fading out over a few
+  // seconds of the first wing. Hidden in screenshot shots.
+  if (g.tutorial > 0 && g.state === STATE.PLAY && !g.shot) {
+    const tAlpha = Math.min(1, g.tutorial / 1.5);
+    ctx.save();
+    ctx.globalAlpha = tAlpha;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const ty = 132, w = 660, h = 92;
+    ctx.fillStyle = 'rgba(2,10,15,0.82)';
+    roundRect(ctx, CANVAS_W / 2 - w / 2, ty - h / 2, w, h, 12);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(220,174,75,0.5)';
+    ctx.lineWidth = 2;
+    roundRect(ctx, CANVAS_W / 2 - w / 2, ty - h / 2, w, h, 12);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.goldLite;
+    ctx.font = '900 20px system-ui, sans-serif';
+    ctx.fillText('STEAL THE GEM, THEN REACH THE EXIT UNSEEN', CANVAS_W / 2, ty - 26);
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = '600 15px system-ui, sans-serif';
+    ctx.fillText('WASD move · Shift sprint · C crouch · Space coin · E interact', CANVAS_W / 2, ty + 4);
+    ctx.fillText('F erase prints · V plant fake prints · P pause', CANVAS_W / 2, ty + 28);
+    ctx.restore();
+  }
 
   // Bottom bar: a selling row of feature chips in the screenshot shots, the
   // controls hint during normal play.
@@ -1337,7 +1470,7 @@ function drawStatusPanel(g, ctx) {
 // A row of short feature chips across the bottom, naming only mechanics the
 // game really has, so a judge can read what the game is in one glance.
 function drawSellingBar(ctx) {
-  const chips = ['VISION CONES', 'COIN DISTRACTION', 'LOCKPICKING', 'CAMERAS', 'ALARM CHASE'];
+  const chips = ['FOOTPRINTS', 'VISION CONES', 'COIN LURE', 'LOCKPICKING', 'LASERS', 'ALARM ESCALATION'];
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '800 15px system-ui, sans-serif';
@@ -1406,14 +1539,14 @@ function drawLabelPlate(ctx, cx, cy, label, color, ax, ay) {
 // and positioned so none covers a character or another plate.
 function drawShotAnnotations(g, ctx) {
   if (!g.shot) return;
-  if (g.shot === 'stealth') {
-    drawLabelPlate(ctx, 470, 380, 'UNSEEN', PALETTE.exit, 640, 452);
-    drawLabelPlate(ctx, 830, 520, 'VISION CONE', '#ffc436', 640, 540);
-    drawLabelPlate(ctx, 250, 230, 'COIN DISTRACTION', PALETTE.coin, 400, 300);
-    drawLabelPlate(ctx, 880, 360, 'CAMERA CONE', '#60afff', 960, 360);
+  if (g.shot === 'footprints') {
+    drawLabelPlate(ctx, 430, 240, 'VELVET TRACE', '#ffd08a', 640, 460);
+    drawLabelPlate(ctx, 900, 480, 'GUARD TRACKS PRINTS', '#ffc436', 640, 360);
+    drawLabelPlate(ctx, 250, 560, 'LASER GRID', PALETTE.danger, 500, 500);
   } else if (g.shot === 'alarm') {
     drawLabelPlate(ctx, 820, 360, 'SPOTTED', PALETTE.danger, 640, 300);
-    drawLabelPlate(ctx, 860, 140, 'CHASING', PALETTE.danger, 640, 200);
+    drawLabelPlate(ctx, 900, 150, 'LOCKDOWN', PALETTE.danger, 640, 200);
+    drawLabelPlate(ctx, 260, 560, 'LASER GRID', PALETTE.danger, 586, 470);
   } else if (g.shot === 'vault') {
     drawLabelPlate(ctx, 470, 300, 'STAR SAPPHIRE', PALETTE.gem, 640, 360);
     drawLabelPlate(ctx, 1040, 150, 'EXIT', PALETTE.exit, 1239, 149);
@@ -1468,7 +1601,13 @@ function drawTitle(g, ctx) {
   ctx.fillText('STEAL THE SAPPHIRE. STAY OUT OF THE LIGHT.', CANVAS_W / 2, 158);
   ctx.font = '600 16px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.textDim;
-  ctx.fillText('Reach the green EXIT unseen', CANVAS_W / 2, 189);
+  ctx.fillText('Reach the green EXIT unseen · four wings, one heist each', CANVAS_W / 2, 189);
+
+  // Quantified, computed from the real level data — never a made-up number.
+  const st = gameStats();
+  ctx.font = '800 17px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.goldLite;
+  ctx.fillText(`${st.wings} WINGS · ${st.guards} GUARDS · ${st.cameras} CAMERAS · ${st.lasers} LASER BEAMS`, CANVAS_W / 2, 214);
 
   // A bright showcase drawn after the dim so the cover reads instantly:
   // the sapphire in its glow, the burglar beside it, a guard cone behind.
@@ -1476,8 +1615,8 @@ function drawTitle(g, ctx) {
   drawBurglarFigure(ctx, 872, 470, -1, false, true, 3);
 
   // Level buttons, bottom row so the scene stays visible between text and buttons.
-  const names = ['Gallery', 'Rotunda', 'Vault'];
-  const bw = 210, bh = 60, gap = 30;
+  const names = ['Gallery', 'Rotunda', 'Atrium', 'Vault'];
+  const bw = 180, bh = 60, gap = 20;
   const total = names.length * bw + (names.length - 1) * gap;
   const y = 604;
   for (let i = 0; i < names.length; i++) {
@@ -1508,6 +1647,22 @@ function drawTitle(g, ctx) {
 }
 
 let demoCache = null;
+let statsCache = null;
+
+function gameStats() {
+  if (statsCache) return statsCache;
+  let wings = 0, guards = 0, cameras = 0, lasers = 0, coins = 0;
+  for (let i = 0; i < levelCount(); i++) {
+    const lvl = buildLevel(i);
+    wings++;
+    guards += lvl.guards.length;
+    cameras += lvl.cameras.length;
+    lasers += (lvl.lasers || []).length;
+    coins += lvl.coins.length;
+  }
+  statsCache = { wings, guards, cameras, lasers, coins };
+  return statsCache;
+}
 
 function demoScene(g) {
   if (demoCache) return demoCache;
@@ -1560,7 +1715,7 @@ function drawLevelScene(ctx, lvl) {
     ctx.beginPath(); ctx.arc(c.x, c.y, 3.5, 0, Math.PI * 2); ctx.fill();
   }
   // The gem in its glow, centre stage.
-  drawGem(ctx, lvl.gem.x, lvl.gem.y, 30, 3);
+  drawGem(ctx, lvl.gem.x, lvl.gem.y, 30, 3, lvl.gem.color);
   // A burglar figure posed mid-hall, scarf trailing.
   drawBurglarFigure(ctx, 430, 420, 1, false, false, 3);
   // A few guards with cones for the backdrop.
@@ -1654,26 +1809,40 @@ function drawVictory(g, ctx) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   // The sapphire, glowing centre stage above the title.
-  drawGem(ctx, CANVAS_W / 2, 56, 26, g.time);
+  drawGem(ctx, CANVAS_W / 2, 56, 26, g.time, g.level.gem.color || 'sapphire');
   ctx.fillStyle = PALETTE.exit;
   ctx.font = '900 44px system-ui, sans-serif';
-  ctx.fillText('THE SAPPHIRE IS YOURS', CANVAS_W / 2, 128);
+  ctx.fillText('THE ' + ((GEMS[g.level.gem.color] || GEMS.sapphire).name).toUpperCase() + ' IS YOURS', CANVAS_W / 2, 128);
 
   const rank = victoryRank(g);
-  ctx.fillStyle = PALETTE.gemLite;
-  ctx.font = '900 38px system-ui, sans-serif';
-  ctx.fillText(`Rank: ${rank}`, CANVAS_W / 2, 184);
+  ctx.fillStyle = rankColor(rank);
+  ctx.font = '900 40px system-ui, sans-serif';
+  ctx.fillText(`Rank: ${rank}`, CANVAS_W / 2, 180);
 
-  ctx.font = '600 20px system-ui, sans-serif';
+  // Replay goals: what a better run would still earn.
+  const goals = replayGoals(g);
+  ctx.font = '600 17px system-ui, sans-serif';
+  let gy = 214;
+  for (const goal of goals) {
+    ctx.fillStyle = goal.met ? PALETTE.exit : PALETTE.textDim;
+    ctx.fillText((goal.met ? '✓ ' : '✗ ') + goal.label, CANVAS_W / 2, gy);
+    gy += 24;
+  }
+
+  ctx.font = '600 19px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.text;
   const secs = Math.floor(g.elapsed);
-  ctx.fillText(`Time  ${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`, CANVAS_W / 2, 244);
-  ctx.fillText(`Spotted  ${g.spots}`, CANVAS_W / 2, 276);
-  ctx.fillStyle = PALETTE.coin;
-  ctx.fillText(`Coins left  ${g.coinsLeft}`, CANVAS_W / 2, 308);
+  const tstr = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+  ctx.fillText(`Time ${tstr}    Spotted ${g.spots}    Coins ${g.coinsLeft}`, CANVAS_W / 2, 296);
   ctx.fillStyle = PALETTE.text;
   ctx.font = '900 28px system-ui, sans-serif';
-  ctx.fillText(`Score  ${g.score}`, CANVAS_W / 2, 356);
+  ctx.fillText(`Score  ${g.score}`, CANVAS_W / 2, 336);
+  const best = bestRank(g.levelIndex);
+  if (best) {
+    ctx.font = '600 16px system-ui, sans-serif';
+    ctx.fillStyle = PALETTE.textDim;
+    ctx.fillText(`Best rank  ${best}`, CANVAS_W / 2, 368);
+  }
 
   const bw = 220, bh = 50;
   ctx.fillStyle = '#12343d';
@@ -1694,8 +1863,21 @@ function drawVictory(g, ctx) {
 }
 
 function victoryRank(g) {
+  return rankName(g);
+}
+
+function rankColor(rank) {
+  if (rank === 'S') return PALETTE.gemLite;
+  if (rank === 'Ghost') return PALETTE.exit;
+  if (rank === 'Shadow') return '#ffb45e';
+  return PALETTE.textDim;
+}
+
+function replayGoals(g) {
   const secs = g.elapsed;
-  if (g.spots === 0 && secs < 90) return 'Ghost';
-  if (g.spots <= 1) return 'Shadow';
-  return 'Tourist';
+  return [
+    { label: 'No spots', met: g.spots === 0 },
+    { label: 'Every coin', met: g.coinsLeft === 0 },
+    { label: `Under ${RATING.parTime}s`, met: secs < RATING.parTime },
+  ];
 }

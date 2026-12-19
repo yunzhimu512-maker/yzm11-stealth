@@ -3,10 +3,10 @@
 // coins, the alarm state, lockpicking, scoring and the win/caught paths.
 
 import {
-  PALETTE, PLAYER, DETECT, GUARD, CAMERA, COIN_SCORE,
+  PALETTE, PLAYER, DETECT, GUARD, CAMERA, COIN_SCORE, TRACE, LASER, ALARM, RATING,
 } from './config.js';
 import {
-  lineClear, collideCircle, floorLighting, buildLevel,
+  lineClear, collideCircle, floorLighting, buildLevel, floorSurface,
 } from './world.js';
 import { sfx } from './audio.js';
 
@@ -38,6 +38,12 @@ export function createGame() {
     finished: false,
     status: '',
     time: 0,
+    footprints: [],
+    laserTrip: 0,
+    alarmStage: 0,
+    chaseMul: 1,
+    noise: 0,
+    tutorial: 0,
   };
   reset(g, 0);
   g.state = STATE.TITLE;
@@ -73,6 +79,12 @@ function reset(g, levelIndex) {
   g.finished = false;
   g.status = g.level.sub;
   g.state = STATE.PLAY;
+  g.footprints = [];
+  g.laserTrip = 0;
+  g.alarmStage = 0;
+  g.chaseMul = 1;
+  g.noise = 0;
+  g.tutorial = 7;
 }
 
 export function startLevel(g, index) {
@@ -106,13 +118,90 @@ export function updatePlayer(g, input, dt) {
   p.y = Math.max(PLAYER.radius, Math.min(g.level.h - PLAYER.radius, ny));
   if (Math.abs(mx) > 0.1) p.dir = mx > 0 ? 1 : -1;
 
-  if (sprint && p.moving) {
-    g.noiseRings.push({ x: p.x, y: p.y, r: 6, life: 0.55, max: 0.55, strong: true, ping: false });
-    sfx.footstep(false);
-  } else if (p.moving && !crouch) {
-    g.noiseRings.push({ x: p.x, y: p.y, r: 4, life: 0.4, max: 0.4, strong: false, ping: false });
-    sfx.footstep(true);
+  if (p.moving) {
+    const surface = floorSurface(p.x, p.y, g.level);
+    if (surface === 'velvet') {
+      // Velvet is silent: no noise ring, but it takes a trace.
+      layFootprint(g, p.x, p.y);
+      g.noise = Math.max(0, g.noise - dt * 1.5);
+    } else if (sprint) {
+      g.noiseRings.push({ x: p.x, y: p.y, r: 6, life: 0.55, max: 0.55, strong: true, ping: false });
+      sfx.footstep(false);
+      g.noise = 1;
+    } else if (!crouch) {
+      g.noiseRings.push({ x: p.x, y: p.y, r: 4, life: 0.4, max: 0.4, strong: false, ping: false });
+      sfx.footstep(true);
+      g.noise = 0.55;
+    }
+  } else {
+    g.noise = Math.max(0, g.noise - dt * 2.5);
   }
+}
+
+// ---- footprints: marble is noisy, velvet is silent but takes a trace ----
+
+function layFootprint(g, x, y) {
+  const last = g.footprints.length ? g.footprints[g.footprints.length - 1] : null;
+  if (last && !last.fake && Math.hypot(last.x - x, last.y - y) < TRACE.spacing) return;
+  g.footprints.push({ x, y, life: TRACE.life, max: TRACE.life, fake: false });
+  if (g.footprints.length > TRACE.maxPrints) g.footprints.shift();
+}
+
+function plantFakePrints(g) {
+  const p = g.player;
+  const dir = p.dir >= 0 ? 1 : -1;
+  for (let i = 0; i < TRACE.plantCount; i++) {
+    g.footprints.push({
+      x: p.x + dir * (i + 1) * TRACE.plantSpacing,
+      y: p.y,
+      life: TRACE.fakeLife,
+      max: TRACE.fakeLife,
+      fake: true,
+    });
+  }
+  sfx.coinPing();
+}
+
+// The freshest print a guard can see, real or planted: guards cannot tell a
+// real trail from a planted lure, which is what makes the lure work.
+function nearestTrackedPrint(g, grd) {
+  let best = null, bd = Infinity;
+  for (const fp of g.footprints) {
+    const age = 1 - fp.life / (fp.max || TRACE.life);
+    if (age > TRACE.trackAge / (fp.max || TRACE.life)) continue;
+    const d = Math.hypot(fp.x - grd.x, fp.y - grd.y);
+    if (d > TRACE.trackRange || d >= bd) continue;
+    if (!lineClear(grd.x, grd.y, fp.x, fp.y, g.level.blockers)) continue;
+    best = fp; bd = d;
+  }
+  return best;
+}
+
+function distToSeg(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const len2 = dx * dx + dy * dy;
+  let t = len2 === 0 ? 0 : ((px - x1) * dx + (py - y1) * dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  const cx = x1 + t * dx, cy = y1 + t * dy;
+  return Math.hypot(px - cx, py - cy);
+}
+
+// A laser beam crossed: the alarm rises a stage and the meter jumps.
+function tripLaser(g) {
+  escalateAlarm(g);
+  g.detection = Math.min(DETECT.catchAt, g.detection + 40);
+  sfx.alarm();
+  g.status = 'Laser tripped! The alarm rises.';
+}
+
+function escalateAlarm(g) {
+  if (!g.alarm) {
+    g.alarm = true;
+    g.alarmTime = 0;
+    g.spottedTime = 0;
+    g.spots++;
+  }
+  g.alarmStage = Math.min(ALARM.stages.length - 1, g.alarmStage + 1);
 }
 
 // ---- guards ----
@@ -123,21 +212,32 @@ export function updateGuards(g, dt) {
     grd.alert = Math.max(0, grd.alert - dt);
     grd.detect = Math.max(0, grd.detect - DETECT.decay * dt * 0.35);
 
-    // Decoy ping nearby pulls a patrol/investigate guard toward it.
+    // A decoy ping nearby pulls a patrol/investigate guard toward it, and a
+    // fresh footprint pulls one onto your trail. A ping overrides a print.
+    let lured = false;
     if (grd.mode !== 'chase') {
       for (const d of g.decoys) {
         if (Math.hypot(d.x - grd.x, d.y - grd.y) < GUARD.hearRange) {
           grd.mode = 'investigate';
           grd.investigateX = d.x; grd.investigateY = d.y;
           grd.alert = 3;
+          lured = true;
           break;
         }
+      }
+    }
+    if (!lured && grd.mode !== 'chase' && grd.detect < DETECT.catchAt * 0.6) {
+      const fp = nearestTrackedPrint(g, grd);
+      if (fp) {
+        grd.mode = 'investigate';
+        grd.investigateX = fp.x; grd.investigateY = fp.y;
+        grd.alert = Math.max(grd.alert, 1.6);
       }
     }
 
     if (grd.mode === 'chase') {
       const t = grd.lastKnown || { x: g.player.x, y: g.player.y };
-      moveToward(grd, t.x, t.y, GUARD.chase, dt, blockers);
+      moveToward(grd, t.x, t.y, GUARD.chase * (g.chaseMul || 1), dt, blockers);
       if (Math.hypot(t.x - grd.x, t.y - grd.y) < 16 && !lineClear(grd.x, grd.y, g.player.x, g.player.y, blockers)) {
         grd.mode = 'investigate';
         grd.investigateX = t.x; grd.investigateY = t.y;
@@ -258,8 +358,12 @@ export function updateDetection(g, dt) {
     g.alarmTime = 0;
     g.spottedTime = 0;
     g.spots++;
+    g.alarmStage = 1;
     sfx.alarm();
   }
+
+  const stage = ALARM.stages[Math.min(g.alarmStage, ALARM.stages.length - 1)];
+  g.chaseMul = g.alarm ? stage.chaseMul : 1;
 
   if (g.alarm) {
     g.alarmTime += dt;
@@ -273,7 +377,7 @@ export function updateDetection(g, dt) {
     }
     // Caught if kept fully in sight for the whole escape window, or a chasing
     // guard closes to melee range.
-    if (g.spottedTime >= DETECT.escapeWindow) {
+    if (g.spottedTime >= stage.escape) {
       catchPlayer(g);
       return;
     }
@@ -295,6 +399,8 @@ function endAlarm(g) {
   g.alarmTime = 0;
   g.spottedTime = 0;
   g.detection = 0;
+  g.alarmStage = 0;
+  g.chaseMul = 1;
   for (const gr of g.guards) { gr.mode = 'patrol'; gr.detect = 0; }
   g.status = 'They lost you. Slip away.';
 }
@@ -312,6 +418,7 @@ function winPlayer(g) {
   const gained = Math.max(0, Math.round(1000 - g.elapsed - g.spots * 40 + g.coinsLeft * 30));
   g.score = gained;
   saveBest(g.levelIndex, gained);
+  saveBestRank(g.levelIndex, rankName(g));
   g.state = STATE.VICTORY;
   sfx.victory();
 }
@@ -333,6 +440,37 @@ export function bestScore(levelIndex) {
     return Number(localStorage.getItem(`${BEST_KEY}-${levelIndex}`) || '0');
   } catch {
     return 0;
+  }
+}
+
+const RANK_ORDER = { Tourist: 0, Shadow: 1, Ghost: 2, S: 3 };
+
+export function rankName(g) {
+  const allCoins = g.coinsLeft === 0;
+  const secs = g.elapsed;
+  if (g.spots === 0 && allCoins && secs < RATING.parTime) return 'S';
+  if (g.spots === 0) return 'Ghost';
+  if (g.spots <= 1) return 'Shadow';
+  return 'Tourist';
+}
+
+const BEST_RANK_KEY = 'velvet-vault-rank';
+
+function saveBestRank(levelIndex, rank) {
+  try {
+    const key = `${BEST_RANK_KEY}-${levelIndex}`;
+    const prev = localStorage.getItem(key) || 'Tourist';
+    if ((RANK_ORDER[rank] || 0) > (RANK_ORDER[prev] || 0)) localStorage.setItem(key, rank);
+  } catch {
+    // localStorage can be unavailable in a locked-down frame; the game still plays.
+  }
+}
+
+export function bestRank(levelIndex) {
+  try {
+    return localStorage.getItem(`${BEST_RANK_KEY}-${levelIndex}`) || '';
+  } catch {
+    return '';
   }
 }
 
@@ -410,6 +548,28 @@ export function step(g, input, dt) {
   for (const n of g.noiseRings) n.life -= dt;
   g.noiseRings = g.noiseRings.filter((n) => n.life > 0);
 
+  // Footprints age and fade; holding F sweeps the prints near the burglar.
+  for (const fp of g.footprints) fp.life -= dt;
+  g.footprints = g.footprints.filter((fp) => fp.life > 0);
+  if (input.erase) {
+    const er2 = TRACE.eraseRadius * TRACE.eraseRadius;
+    g.footprints = g.footprints.filter((fp) => {
+      const dx = fp.x - g.player.x, dy = fp.y - g.player.y;
+      return dx * dx + dy * dy > er2;
+    });
+  }
+  // A laser beam crossed escalates the alarm.
+  if (g.laserTrip > 0) g.laserTrip -= dt;
+  if (g.laserTrip <= 0) {
+    for (const L of g.level.lasers || []) {
+      if (distToSeg(g.player.x, g.player.y, L.x1, L.y1, L.x2, L.y2) < LASER.detectDist) {
+        g.laserTrip = LASER.tripCooldown;
+        tripLaser(g);
+        break;
+      }
+    }
+  }
+
   if (g.lockpick) {
     g.lockpick.t += dt;
     if (Math.floor(g.lockpick.t / 0.22) > Math.floor((g.lockpick.t - dt) / 0.22)) sfx.lockpick();
@@ -432,4 +592,6 @@ export function step(g, input, dt) {
 
   if (input.interact) interact(g);
   if (input.throwCoin) throwCoin(g, input);
+  if (input.plantPrint) plantFakePrints(g);
+  if (g.tutorial > 0) g.tutorial -= dt;
 }

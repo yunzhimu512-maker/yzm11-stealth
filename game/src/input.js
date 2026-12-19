@@ -46,6 +46,8 @@ export function pollInput() {
     interact: false, // key edge
     pause: false,
     mute: false,
+    erase: false,
+    plantPrint: false,
     mouse: { x: mouse.x, y: mouse.y, down: mouse.down, click: mouse.click, moved: mouse.moved },
   };
   if (keys.has('w') || keys.has('arrowup')) out.moveY -= 1;
@@ -58,6 +60,8 @@ export function pollInput() {
   if (pressed.has('e')) out.interact = true;
   if (pressed.has('p') || pressed.has('escape')) out.pause = true;
   if (pressed.has('m')) out.mute = true;
+  out.erase = keys.has('f');
+  if (pressed.has('v')) out.plantPrint = true;
   pressed.clear();
   mouse.click = false;
   mouse.moved = false;
